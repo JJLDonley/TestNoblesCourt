@@ -221,6 +221,7 @@ part("M0,-5 L6.6,-5 L6.6,0 L0,0 Z M0,0 L-6.6,0 C-6.4,4.6 -4,7.8 0,10 Z", "var(--
 el("path", { d: "M-6.6,-5 L6.6,-5 L6.6,0 C6.4,4.6 4,7.8 0,10 C-4,7.8 -6.4,4.6 -6.6,0 Z", fill: "none", stroke: "var(--line)", "stroke-width": 0.9, "stroke-linejoin": "round", opacity: 0.5 }, g);
 part("M-4.8,-6.2 L-5.6,-10.4 L-2.7,-8.4 L0,-11.6 L2.7,-8.4 L5.6,-10.4 L4.8,-6.2 Z", "var(--line)", 0.42);
 }
+const pointName = ([x, y]) => String.fromCharCode(73 - x) + (9 - y);
 const playable = (x, y) => x * x + y * y <= 80;
 const isHall = (x, y) => (x === 0 && Math.abs(y) === 8) || (y === 0 && Math.abs(x) === 8);
 const land = (x, y) => isHall(x, y) ? "hall" : (x === 0 || y === 0 || Math.abs(x) + Math.abs(y) >= 7) ? "wild" : x * y > 0 ? "red" : "white";
@@ -275,19 +276,27 @@ for (const [x, y, k, o] of tiles) drawPiece(svg, k, o, px(x), py(y), CELL * 0.6)
 return svg;
 }
 class Board {
-constructor(svg, { onPoint = () => {}, onHover = () => {}, onGrab } = {}) {
+constructor(svg, { onPoint = () => {}, onHover = () => {}, onGrab, names = false } = {}) {
+this.side = 1; this.names = names;
 this.lay = new Map();
 this.svg = svg; this.onPoint = onPoint; this.onHover = onHover; this.onGrab = onGrab;
 this.build();
 }
+px(x) { return C + this.side * x * CELL; }
+py(y) { return C - this.side * y * CELL; }
+face(owner) { const side = owner ? -1 : 1; if (side !== this.side) { this.side = side; this.lay = new Map(); this.build(); } }
 build() {
 this.svg.innerHTML = "";
 drawGround(this.svg);
 this.layers = {}; this.pts = {};
+if (this.names) {
+const g = el("g", { class: "names", "aria-hidden": "true" }, this.svg), text = (x, y, t) => { el("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central" }, g).textContent = t; };
+for (let i = -8; i <= 8; i++) { text(this.px(i), 2 * C + 15, pointName([i, 0])[0]); text(-15, this.py(i), pointName([0, i]).slice(1)); }
+}
 for (const n of ["harm", "last", "pieces", "marks", "ideas", "hover", "click"]) this.layers[n] = el("g", { class: n }, this.svg);
 for (let x = -8; x <= 8; x++) for (let y = -8; y <= 8; y++) {
 if (!playable(x, y)) continue;
-const c = el("circle", { cx: px(x), cy: py(y), r: CELL * 0.49, class: "pt" }, this.layers.click);
+const c = el("circle", { cx: this.px(x), cy: this.py(y), r: CELL * 0.49, class: "pt" }, this.layers.click);
 this.pts[`${x},${y}`] = c;
 c.addEventListener("pointerdown", (e) => this.onGrab && this.onGrab(e, { type: "tile", x, y }));
 c.addEventListener("click", () => this.onPoint(x, y));
@@ -297,7 +306,7 @@ c.addEventListener("mouseleave", () => this.onHover(null));
 }
 places(P) {
 const out = new Map(), now = new Map();
-if (store.get("loose") === "off") return out;
+if (store.get("loose") !== "on") return out;
 const landed = {};
 P.log.forEach((e, i) => { const d = e.desc, p = d && (d.to || d.at); if (p) landed[`${p[0]},${p[1]}`] = i; });
 const fresh = [];
@@ -310,7 +319,7 @@ let dx = far * Math.cos(turn), dy = far * Math.sin(turn);
 for (let k = 0; k < 3; k++) for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
 const o = out.get(`${t.x + ax},${t.y + ay}`);
 if (!o) continue;
-const gx = ax * CELL + o[0] - dx, gy = -ay * CELL + o[1] - dy, d = Math.hypot(gx, gy), over = CELL * 0.94 - d;
+const gx = this.side * ax * CELL + o[0] - dx, gy = -this.side * ay * CELL + o[1] - dy, d = Math.hypot(gx, gy), over = CELL * 0.94 - d;
 if (over > 0) { dx -= gx / d * over; dy -= gy / d * over; }
 }
 now.set(key, [dx, dy]); out.set(at, [dx, dy]);
@@ -323,55 +332,55 @@ const L = this.layers;
 for (const k of ["harm", "last", "pieces", "marks"]) L[k].innerHTML = "";
 Motion.update(P);
 for (const h of P.alliances) {
-const [x1, y1, x2, y2, o] = h, seg = { x1: px(x1), y1: py(y1), x2: px(x2), y2: py(y2) }, g = el("g", {}, L.harm);
+const [x1, y1, x2, y2, o] = h, seg = { x1: this.px(x1), y1: this.py(y1), x2: this.px(x2), y2: this.py(y2) }, g = el("g", {}, L.harm);
 el("line", { ...seg, class: `h-out p${o}` }, g);
 el("line", { ...seg, class: `h-in p${o}` }, g);
 if (Motion.isNew(h)) Motion.after(g);
 }
 const last = P.log.length ? P.log[P.log.length - 1].desc : null;
 if (last && last.from) {
-el("line", { x1: px(last.from[0]), y1: py(last.from[1]), x2: px(last.to[0]), y2: py(last.to[1]), class: "trail" }, L.last);
-el("circle", { cx: px(last.from[0]), cy: py(last.from[1]), r: 4, class: "origin" }, L.last);
+el("line", { x1: this.px(last.from[0]), y1: this.py(last.from[1]), x2: this.px(last.to[0]), y2: this.py(last.to[1]), class: "trail" }, L.last);
+el("circle", { cx: this.px(last.from[0]), cy: this.py(last.from[1]), r: 4, class: "origin" }, L.last);
 }
 const lay = this.places(P);
 const wild = [0, 1].map((o) => P.tiles.some((t) => t.kind === "L" && t.owner === o && !t.waiting));
 const put = (t) => {
 const g = el("g", {}, L.pieces);
 const [dx, dy] = lay.get(`${t.x},${t.y}`) || [0, 0];
-drawPiece(g, t.kind, t.owner, px(t.x) + dx, py(t.y) + dy, CELL * 0.46, { stuck: t.stuck, wild: t.kind === "O" && wild[t.owner] });
+drawPiece(g, t.kind, t.owner, this.px(t.x) + dx, this.py(t.y) + dy, CELL * 0.46, { stuck: t.stuck, wild: t.kind === "O" && wild[t.owner] });
 return g;
 };
 Motion.ghost(put);
 const moving = [];
-for (const t of P.tiles) { const g = put(t); if (Motion.tile(g, t, CELL)) moving.push(g); }
+for (const t of P.tiles) { const g = put(t); if (Motion.tile(g, t, this.side * CELL)) moving.push(g); }
 for (const g of moving) L.pieces.appendChild(g);
 const at = last && (last.to || last.at);
 const off = this.off = (p) => lay.get(`${p[0]},${p[1]}`) || [0, 0];
-if (at) el("circle", { cx: px(at[0]) + off(at)[0] + CELL * 0.34, cy: py(at[1]) + off(at)[1] - CELL * 0.34, r: CELL * 0.13, class: "lastdot" }, L.marks);
+if (at) el("circle", { cx: this.px(at[0]) + off(at)[0] + CELL * 0.34, cy: this.py(at[1]) + off(at)[1] - CELL * 0.34, r: CELL * 0.13, class: "lastdot" }, L.marks);
 for (const k of ["last", "marks"]) for (const n of L[k].children) Motion.after(n);
-for (const [list, cls] of [[open, "hall-open"], [blocking, "hall-blocked"]]) for (const [x, y] of list) el("circle", { cx: px(x), cy: py(y), r: CELL * 0.6, class: cls }, L.marks);
-if (selected) el("circle", { cx: px(selected[0]) + off(selected)[0], cy: py(selected[1]) + off(selected)[1], r: CELL * 0.58, class: "selected" }, L.marks);
-if (help) for (const [list, cls] of [[help.allies, "near-ally"], [help.foes, "near-foe"]]) for (const t of list) el("circle", { cx: px(t.x) + off([t.x, t.y])[0], cy: py(t.y) + off([t.x, t.y])[1], r: CELL * 0.57, class: cls }, L.marks);
+for (const [list, cls] of [[open, "hall-open"], [blocking, "hall-blocked"]]) for (const [x, y] of list) el("circle", { cx: this.px(x), cy: this.py(y), r: CELL * 0.6, class: cls }, L.marks);
+if (selected) el("circle", { cx: this.px(selected[0]) + off(selected)[0], cy: this.py(selected[1]) + off(selected)[1], r: CELL * 0.58, class: "selected" }, L.marks);
+if (help) for (const [list, cls] of [[help.allies, "near-ally"], [help.foes, "near-foe"]]) for (const t of list) el("circle", { cx: this.px(t.x) + off([t.x, t.y])[0], cy: this.py(t.y) + off([t.x, t.y])[1], r: CELL * 0.57, class: cls }, L.marks);
 for (const [x, y] of targets)
-if (help && help.bonds.has(`${x},${y}`) && !P.tiles.some((t) => t.x === x && t.y === y)) el("circle", { cx: px(x), cy: py(y), r: CELL * 0.27, class: "target bond" }, L.marks);
-else el("circle", { cx: px(x), cy: py(y), ...(P.tiles.some((t) => t.x === x && t.y === y) ? { r: CELL * 0.56, class: "capture" } : { r: CELL * 0.17, class: "target" }) }, L.marks);
+if (help && help.bonds.has(`${x},${y}`) && !P.tiles.some((t) => t.x === x && t.y === y)) el("circle", { cx: this.px(x), cy: this.py(y), r: CELL * 0.27, class: "target bond" }, L.marks);
+else el("circle", { cx: this.px(x), cy: this.py(y), ...(P.tiles.some((t) => t.x === x && t.y === y) ? { r: CELL * 0.56, class: "capture" } : { r: CELL * 0.17, class: "target" }) }, L.marks);
 }
 grabbable(keys) { for (const [k, c] of Object.entries(this.pts)) c.classList.toggle("grab", keys.has(k)); }
 at(sx, sy) {
-const m = this.svg.getScreenCTM(), x = Math.round(((sx - m.e) / m.a - C) / CELL), y = Math.round((C - (sy - m.f) / m.d) / CELL);
+const m = this.svg.getScreenCTM(), x = this.side * Math.round(((sx - m.e) / m.a - C) / CELL), y = this.side * Math.round((C - (sy - m.f) / m.d) / CELL);
 return playable(x, y) ? [x, y] : null;
 }
-screen(x, y) { const m = this.svg.getScreenCTM(); return [m.e + px(x) * m.a, m.f + py(y) * m.d, m.a]; }
+screen(x, y) { const m = this.svg.getScreenCTM(); return [m.e + this.px(x) * m.a, m.f + this.py(y) * m.d, m.a]; }
 landing(p) {
 if (this.mark) this.mark.remove();
-this.mark = p && el("circle", { cx: px(p[0]), cy: py(p[1]), r: CELL * 0.58, class: "selected" }, this.layers.ideas);
+this.mark = p && el("circle", { cx: this.px(p[0]), cy: this.py(p[1]), r: CELL * 0.58, class: "selected" }, this.layers.ideas);
 }
 hoverDots(points) {
 this.layers.hover.innerHTML = "";
-for (const [x, y] of points) el("circle", { cx: px(x), cy: py(y), r: CELL * 0.14, class: "hint" }, this.layers.hover);
+for (const [x, y] of points) el("circle", { cx: this.px(x), cy: this.py(y), r: CELL * 0.14, class: "hint" }, this.layers.hover);
 }
 explain(from, pieces, cls) {
-for (const t of pieces) if (from) el("line", { x1: px(from[0]), y1: py(from[1]), x2: px(t.x) + this.off([t.x, t.y])[0], y2: py(t.y) + this.off([t.x, t.y])[1], class: cls }, this.layers.hover); else el("circle", { cx: px(t.x) + this.off([t.x, t.y])[0], cy: py(t.y) + this.off([t.x, t.y])[1], r: CELL * 0.57, class: cls }, this.layers.hover);
+for (const t of pieces) if (from) el("line", { x1: this.px(from[0]), y1: this.py(from[1]), x2: this.px(t.x) + this.off([t.x, t.y])[0], y2: this.py(t.y) + this.off([t.x, t.y])[1], class: cls }, this.layers.hover); else el("circle", { cx: this.px(t.x) + this.off([t.x, t.y])[0], cy: this.py(t.y) + this.off([t.x, t.y])[1], r: CELL * 0.57, class: cls }, this.layers.hover);
 }
 ideas(list) {
 const L = this.layers.ideas, taken = {};
@@ -380,9 +389,9 @@ list.map((e, i) => [e, i]).reverse().forEach(([e, i]) => {
 const d = e.desc, to = d.to || d.at;
 if (!to) return;
 const g = el("g", { opacity: i ? 0.62 : 1, class: "idea" }, L), from = d.type === "march" ? d.from : d.type === "ferry_piece" ? d.at : null;
-const x2 = px(to[0]), y2 = py(to[1]);
+const x2 = this.px(to[0]), y2 = this.py(to[1]);
 if (from) {
-const x1 = px(from[0]), y1 = py(from[1]), len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+const x1 = this.px(from[0]), y1 = this.py(from[1]), len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
 const head = i ? 10 : 13, ex = x2 - ux * head, ey = y2 - uy * head;
 el("line", { x1: x1 + ux * 4, y1: y1 + uy * 4, x2: ex, y2: ey, "stroke-width": i ? 3 : 5 }, g);
 el("path", { d: `M${x2},${y2} L${ex - uy * head * 0.55},${ey + ux * head * 0.55} L${ex + uy * head * 0.55},${ey - ux * head * 0.55} Z` }, g);
@@ -394,14 +403,14 @@ el("circle", { cx: x2, cy: y2, r: CELL * 0.5, class: "ring", "stroke-width": i ?
 list.forEach((e, i) => {
 const to = e.desc.to || e.desc.at;
 if (!to) return;
-const n = taken[to] = (taken[to] || 0) + 1, x = px(to[0]) - CELL * 0.36, y = py(to[1]) - CELL * 0.36 + (n - 1) * 15, g = el("g", { class: "idea" }, L);
+const n = taken[to] = (taken[to] || 0) + 1, x = this.px(to[0]) - CELL * 0.36, y = this.py(to[1]) - CELL * 0.36 + (n - 1) * 15, g = el("g", { class: "idea" }, L);
 el("circle", { cx: x, cy: y, r: 7.5, class: "num" }, g);
 el("text", { x, y: y + 3.8, "text-anchor": "middle" }, g).textContent = i + 1;
 });
 }
 }
 function describeMove(e) {
-const d = e.desc, n = (k) => theme.names[k] || k, c = (p) => `(${p[0]},${p[1]})`;
+const d = e.desc, n = (k) => theme.names[k] || k, c = pointName;
 switch (d.type) {
 case "march": return `${theme.short[e.piece]} ${c(d.from)} → ${c(d.to)}${e.captured ? ` takes ${n(e.captured)}` : ""}`;
 case "summon": return `${W("Summon")} ${n(d.kind)} at ${c(d.at)}`;
@@ -428,7 +437,7 @@ const walled = (o) => rest.some((q) => q.kind === "Wall" && !isHall(q.x, q.y) &&
 return near(x, y) ? [] : inSight(rest, x, y).filter((o) => o && allied(t.kind, o.kind) && (t.kind === "L" || o.kind === "L" || o.owner === t.owner) && !walled(o) && !near(o.x, o.y));
 }
 function whyNot(P, t, x, y) {
-const at = (a, b) => P.tiles.find((q) => q.x === a && q.y === b), name = (q) => `${theme.names[q.kind]} at (${q.x},${q.y})`, there = at(x, y), k = t.kind;
+const at = (a, b) => P.tiles.find((q) => q.x === a && q.y === b), name = (q) => `${theme.names[q.kind]} at ${pointName([q.x, q.y])}`, there = at(x, y), k = t.kind;
 if (there === t) return null;
 if (!isHall(t.x, t.y)) { const o = P.tiles.find((q) => q.kind === "O" && q.owner !== t.owner && !isHall(q.x, q.y) && Math.max(Math.abs(q.x - t.x), Math.abs(q.y - t.y)) === 1); if (o) return { text: `It can't move. The ${name(o)} has it trapped.`, pieces: [o] }; }
 const wild = (o) => P.tiles.some((q) => q.kind === "L" && q.owner === o && !isHall(q.x, q.y));
@@ -554,7 +563,7 @@ constructor(id) {
 this.id = id; this.title = "Game"; this.G = null; this.R = null;
 this.view = null; this.positions = null; this.sel = null; this.hover = null; this.tab = "moves";
 const svg = el("svg", { viewBox: "0 0 700 700", class: "board", role: "img", "aria-label": "Board" });
-this.boardBox = h("div", { class: "boardbox" }, svg);
+this.boardBox = h("div", { class: `boardbox${store.get("names") === "on" ? " named" : ""}` }, svg);
 this.seats = [0, 1].map((o) => h("section", { class: "seat", "data-seat": o }));
 this.status = h("div", { class: "status" }); this.acts = h("div", { class: "row acts" }); this.info = h("p", { class: "info" });
 this.pick = h("div", { class: "pick", hidden: true });
@@ -563,8 +572,8 @@ this.moves = h("ol", { class: "moves" }); this.review = h("div", { class: "revie
 this.nav = h("div", { class: "stepper" }, [["First", "⏮", () => 0], ["Back", "◀", () => this.at() - 1], ["Next", "▶", () => this.at() + 1], ["Last", "⏭", () => this.G.log.length]]
 .map(([n, s, f]) => h("button", { "aria-label": n, title: n, onclick: () => this.G && this.step(f()) }, s)));
 this.tabs = h("div", { class: "rooms", role: "tablist" }); this.body = h("div", { class: "tabbody" });
-$main.append(this.boardBox, this.tray, h("aside", {}, h("div", { class: "versus" }, this.seats[1], this.seats[0]), h("div", { class: "between" }, this.status, this.pick, this.acts, this.info), h("section", { class: "panel notes" }, this.tabs, this.nav, this.body)));
-this.board = new Board(svg, { onPoint: (x, y) => this.point(x, y), onHover: (p) => { this.hover = p; this.hint(); }, onGrab: (e, sel) => this.grab(e, sel) });
+$main.append(this.boardBox, this.tray, h("aside", {}, this.versus = h("div", { class: "versus" }, this.seats[0], this.seats[1]), h("div", { class: "between" }, this.status, this.pick, this.acts, this.info), h("section", { class: "panel notes" }, this.tabs, this.nav, this.body)));
+this.board = new Board(svg, { onPoint: (x, y) => this.point(x, y), onHover: (p) => { this.hover = p; this.hint(); }, onGrab: (e, sel) => this.grab(e, sel), names: store.get("names") === "on" });
 this.keys = (e) => {
 if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || !this.G) return;
 const to = { ArrowLeft: this.at() - 1, ArrowRight: this.at() + 1, Home: 0, End: this.G.log.length }[e.key];
@@ -680,11 +689,14 @@ bonds: new Set(t.x === undefined ? [] : [...targets.keys()].filter((k) => allies
 }
 draw() {
 const G = this.G, P = this.pos(), t = this.targets(this.sel);
-const open = this.myMove() && !this.sel ? [...new Set(G.legal.filter((a) => a.type === "summon" && CIRCLE.includes(a.kind)).map((a) => a.at.join()))].map((k) => k.split(",").map(Number)) : [];
+const open = this.myMove() && !this.sel && !this.looking ? [...new Set(G.legal.filter((a) => a.type === "summon" && CIRCLE.includes(a.kind)).map((a) => a.at.join()))].map((k) => k.split(",").map(Number)) : [];
 const blocking = this.hallBlocks() ? G.tiles.filter((q) => q.waiting && q.owner === G.toMove).map((q) => [q.x, q.y]) : [];
+const mine = G.seat ?? (App.me ? G.players.findIndex((p) => p.name === App.me.name) : -1), low = mine === 0 ? 0 : 1;
+this.board.face(low);
+if (this.versus.lastChild !== this.seats[low]) this.versus.append(this.seats[low]);
 this.board.draw(P, { open, blocking, selected: this.sel && this.sel.x !== undefined ? [this.sel.x, this.sel.y] : null, targets: [...t.keys()].map((k) => k.split(",").map(Number)), help: this.help(t) });
 const e = this.evalNow();
-this.board.ideas(this.tab === "review" && G.ended && e && e.ideas && P.phase !== "opening" ? e.ideas.slice(0, 3) : []);
+this.board.ideas(this.tab === "review" && (G.ended || this.open) && e && e.ideas && P.phase !== "opening" ? e.ideas.slice(0, 3) : []);
 this.board.grabbable(new Set(this.myMove() && store.get("drag") !== "off" ? G.legal.filter((a) => a.type === "march").map((a) => a.from.join()) : []));
 this.drawSeats(P); this.drawStatus(P); this.hint(); this.drawTabs();
 }
@@ -699,7 +711,7 @@ const piles = (tray) => KINDS.map((k) => {
 const n = P.reserve[o][k];
 if (!n) return h("span", { class: "pile none" });
 const can = o === P.toMove && usable.has(k), on = this.sel && this.sel.type === "reserve" && this.sel.kind === k;
-const props = { class: `pile${can ? " usable" : ""}${on ? " on" : ""}`, title: `${theme.names[k]}, ${n} left`, onmouseenter: () => this.tell(theme.names[k], (o === mine && CIRCLE.includes(k) && this.hallBlocks() ? "Not now: you still have a piece at a Hall. " : "") + aboutPiece(k)) };
+const props = { class: `pile${can ? (this.looking ? " still" : " usable") : ""}${on ? " on" : ""}`, title: `${theme.names[k]}, ${n} left`, onmouseenter: () => this.tell(theme.names[k], (o === mine && CIRCLE.includes(k) && this.hallBlocks() ? "Not now: you still have a piece at a Hall. " : "") + aboutPiece(k)) };
 const face = [pile(k, o, n), tray ? h("span", { class: "left" }, n) : null];
 return can ? h("button", { ...props, onpointerdown: (e) => this.grab(e, { type: "reserve", kind: k }), "aria-label": `${theme.names[k]}, ${n} left`, onclick: () => { this.sel = on ? null : { type: "reserve", kind: k }; this.draw(); } }, face) : h("span", props, face);
 });
@@ -708,7 +720,7 @@ fill(this.seats[o], h("div", { class: "name" }, stone(o), person(p, !p.anon), ch
 if (o === mine) fill(this.tray, piles(true));
 }
 }
-hallBlocks() { return this.myMove() && this.G.phase === "bonus" && this.G.tiles.some((t) => t.owner === this.G.toMove && t.waiting); }
+hallBlocks() { return this.myMove() && !this.looking && this.G.phase === "bonus" && this.G.tiles.some((t) => t.owner === this.G.toMove && t.waiting); }
 bonusText(P) {
 const has = (l) => l.some((k) => P.reserve[P.toMove][k]), can = [has(DECREES) ? "issue a Decree" : null, this.hallBlocks() ? (has(["L", "O"]) ? `${W("summon")} the ${theme.names.L} or ${theme.names.O}` : null) : `${W("summon")} any piece from your Palace to an open Hall`].filter(Boolean);
 return `New ${W("alliance")}! You may ${can.join(", or ")}.${this.hallBlocks() ? " Other pieces must wait: you still have one at a Hall (dashed red)." : ""}`;
@@ -719,12 +731,13 @@ let head, sub = "";
 if (G.ended) {
 const m = (G.endReason || "").match(/(\d+)-(\d+)$/), w = G.result;
 head = G.how === "abort" ? "Called off" : w === -1 ? "Draw" : [stone(w), `${G.players[w].name} won ${RESULT[G.how]()}`];
-sub = G.how === "abort" ? "Nobody chose an opening in time." : m ? `${W("Alliance") === "Alliance" ? "Alliances" : "Alliances"} across the Royal Roads: ${m[1]} to ${m[2]}.` : "";
+sub = G.how === "abort" ? "" : m ? `${W("Alliance") === "Alliance" ? "Alliances" : "Alliances"} across the Royal Roads: ${m[1]} to ${m[2]}.` : "";
 } else {
 head = G.removing ? [stone(0), G.seat === 0 ? "Remove one of Guest’s Decrees" : `${G.players[0].name} removes one of ${G.seat === 1 ? "your" : "Guest’s"} Decrees`] : [stone(G.toMove), mine || (G.legal.length && !now) ? "Your move" : `${G.players[G.toMove].name} to move`];
 sub = G.removing ? (G.seat === 0 ? (G.removeBy === null ? "" : `You have one minute. After that, a ${theme.names[GIVEN_UP.find((k) => G.decrees[1].includes(k))]} goes.`) : "") : G.phase === "opening" ? (G.removed ? `Host removed ${G.seat === 1 ? "your" : "Guest’s"} ${theme.names[G.removed]}. ` : "") + (mine ? `Choose the ${RANKED()} you both start with.` : "The opening is being chosen.") + (G.openBy !== null && G.time.kind !== "days" ? " The clocks start after that." : "")
 : !mine ? (other && !other.online ? `${other.name} is not connected.` : "") : G.phase === "bonus" ? this.bonusText(P) : `Move a piece${G.legal.some((a) => a.type === "summon") ? `, or ${W("summon")} one at a circled Hall` : ". Every Hall is taken, so nothing new can come in"}.`;
 }
+if (now && this.count && this.count.n === G.log.length && !G.ended) sub = this.count.text;
 if (!now) sub = `Looking at move ${this.view} of ${G.log.length}.`;
 fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0"));
 const opening = mine && G.phase === "opening";
@@ -735,23 +748,26 @@ fill(this.pick, cut ? DECREES.filter((k) => G.decrees[1].includes(k)).map((k) =>
 const skip = mine && G.legal.find((a) => a.type === "skip"), B = [];
 if (G.seat !== null && !G.ended) {
 if (skip) B.push(h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn"));
-B.push(h("button", { onclick: () => { if (confirm(G.log.length || G.contest ? "Resign this game?" : "Call off this game?")) this.say("resign"); } }, G.log.length || G.contest ? "Resign" : "Call off"));
+const what = G.log.length || G.contest ? "Resign" : "Call off", asking = (on) => () => { this.unsure = on; this.draw(); };
+if (!this.unsure) B.push(h("button", { onclick: G.local && what === "Call off" ? () => this.say("resign") : asking(true) }, what));
+else B.splice(0, B.length, h("span", {}, `${what} this game?`), h("button", { class: "primary", onclick: () => { this.unsure = false; this.say("resign"); } }, what), h("button", { onclick: asking(false) }, "Keep playing"));
 }
-if (G.seat !== null && G.ended) B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
-if (G.local && G.ended && ["lower", "high"].includes(G.court)) B.push(h("button", { onclick: () => this.say("onward") }, G.court === "lower" ? "Next: High Court" : "Next: Royal Court"));
-if (G.ended && G.log.length) B.push(h("button", { title: "Save this game as a file.", onclick: () => Sgf.save(`${G.players[1].name}-${G.players[0].name}-${new Date(G.created * 1000).toISOString().slice(0, 10)}`, Sgf.game(G)) }, "Save as SGF"));
+if (G.how === "abort") B.push(h("button", { class: "primary", onclick: () => this.say("rematch") }, "Rematch"));
 if (!now && !G.ended) B.push(h("button", { onclick: () => this.step(G.log.length) }, "Back to the game"));
 fill(this.acts, B);
 }
+hasReview() { return this.G.ended && this.G.how !== "abort"; }
+settings() { return settingRows(this); }
 drawTabs() {
 const G = this.G, list = [["moves", "Moves"], null].filter(Boolean);
-if (G.ended && G.how !== "abort") list.push(["review", "Review"]);
+if (this.hasReview()) list.push(["review", "Review"]);
+list.push(["settings", "Settings"]);
 if (!list.some(([k]) => k === this.tab)) this.tab = "moves";
-fill(this.tabs, list.map(([k, n]) => h("button", { role: "tab", "aria-selected": String(k === this.tab), onclick: () => { this.tab = k; this.draw(); } }, n)));
-this.nav.hidden = this.tab === "chat";
+fill(this.tabs, list.map(([k, n]) => h("button", { role: "tab", "aria-selected": String(k === this.tab), onclick: () => { this.tab = k; this.options = null; this.draw(); } }, n)));
+this.nav.hidden = this.tab === "chat" || this.tab === "settings";
 const [a, b, c, d] = this.nav.children, i = this.at(), n = G.log.length;
 a.disabled = b.disabled = i === 0; c.disabled = d.disabled = i >= n;
-const show = { moves: this.moves, review: this.review }[this.tab];
+const show = this.tab === "settings" ? this.options = this.options || this.settings() : { moves: this.moves, review: this.review }[this.tab];
 if (this.body.firstChild !== show) fill(this.body, show);
 if (this.tab === "moves") this.drawMoves(this.moves);
 if (this.tab === "review") this.drawReview();
@@ -766,10 +782,11 @@ if (row) view.scrollTop = row.offsetTop - view.offsetTop - view.clientHeight / 2
 drawReview() {
 const R = this.R, n = this.G.log.length + 1, known = R ? R.evals.slice(0, -1).filter(Boolean).length : 0, i = this.at(), box = this.review;
 const ask = () => this.say("review", { id: this.G.gameId || this.id });
-if (!R || (!known && !R.running)) return fill(box, h("p", {}, "The AI can go through the whole game: win chances, the moves it would have played, and where the game turned."), h("button", { class: "primary", onclick: ask }, "Review with the AI"));
+if (!R) return fill(box);
 const parts = [], e = R.evals[i], g = R.grades[i];
-if (R.running) parts.push(h("p", { class: "muted" }, `Looking at the game: ${known} of ${n - 1} positions.`), h("progress", { max: n - 1, value: known }));
-else if (known < n - 1) parts.push(h("button", { onclick: ask }, "Finish the review"));
+if (this.job && this.job.all) parts.push(h("p", { class: "muted" }, `Looking at the game: ${this.job.done} of ${this.job.total} positions.`), h("progress", { max: this.job.total, value: this.job.done }));
+else if (known < n - 1 && (this.open || R.running)) parts.push(h("p", { class: "muted" }, `Looking at the game: ${known} of ${n - 1} positions.`), h("progress", { max: n - 1, value: known }));
+
 const svg = el("svg", { viewBox: `0 0 ${Math.max(1, n - 1)} 100`, preserveAspectRatio: "none", class: "graph", role: "img", "aria-label": "Win chance during the game" });
 el("rect", { width: Math.max(1, n - 1), height: 100, class: "wr1" }, svg);
 const pts = R.evals.map((q, k) => q && [k, 100 - q.host * 100]).filter(Boolean);
@@ -799,8 +816,8 @@ const caught = !IS_DECREE(t.kind) && P.tiles.some((o) => o.kind === "O" && o.own
 this.tell(theme.names[t.kind], (caught ? `Trapped by the ${theme.names.O}. ` : t.stuck ? "Has no move right now. " : "") + aboutPiece(t.kind));
 } else if (p) {
 const L = land(...p), pieces = "pieces";
-this.tell(`(${p[0]}, ${p[1]})`, p[0] === 0 && p[1] === 0 ? `The centre. A ${W("crown")} goes around it without touching it.` : { hall: "An open Hall. Either player may bring in a piece of any colour here.", wild: "Any piece may stop here.", red: `White ${pieces} cannot stop here.`, white: `Red ${pieces} cannot stop here.` }[L]);
-} else fill(this.info, h("span", { class: "muted" }, "Point at a piece to see what it does."));
+this.tell(pointName(p), p[0] === 0 && p[1] === 0 ? `The centre. A ${W("crown")} goes around it without touching it.` : { hall: "An open Hall. Either player may bring in a piece of any colour here.", wild: "Any piece may stop here.", red: `White ${pieces} cannot stop here.`, white: `Red ${pieces} cannot stop here.` }[L]);
+} else fill(this.info, this.open || this.G.ended ? null : h("span", { class: "muted" }, "Point at a piece to see what it does."));
 }
 }
 const AI_CONTRACT = 2;
@@ -809,9 +826,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm");
+let code = fast === false ? null : await get("ai-relaxed.wasm?3f009389");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?97c35d26"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();
@@ -894,21 +911,31 @@ if (desc.type === "march") { e.piece = on(desc.from).kind; const t = on(desc.to)
 return e;
 }
 const Sgf = {
-point: ([x, y]) => String.fromCharCode(105 + x, 105 - y),
-move(d) {
-const p = Sgf.point;
-return { march: () => p(d.from) + p(d.to), ferry_piece: () => `Ferry*${p(d.at)}${p(d.to)}`, summon: () => `${d.kind}*${p(d.at)}`, decree: () => `${d.kind}*${p(d.at)}`, ferry_decree: () => `${d.kind}*${p(d.at)}`,
-opening: () => d.kind, skip: () => "skip", pass: () => "" }[d.type]();
+CODES: { R3: "RS", R4: "RK", R5: "RH", W3: "WS", W4: "WK", W5: "WH", L: "C", O: "A", Wall: "W", Mill: "M", Blight: "B", Ferry: "F" },
+move({ desc: d, captured }) {
+const p = pointName, put = () => `${Sgf.CODES[d.kind]}@${p(d.at)}`;
+return { march: () => p(d.from) + (captured ? "x" : "-") + p(d.to), ferry_piece: () => `F@${p(d.at)}-${p(d.to)}`, summon: put, decree: put, ferry_decree: put,
+opening: () => Sgf.CODES[d.kind], skip: () => "", pass: () => "pass" }[d.type]();
+},
+turns(log, crown) {
+const out = [];
+log.forEach((e, i) => {
+const was = log[i - 1], bonus = was && was.player === e.player && was.desc.type !== "opening";
+if (!bonus) out.push(["HG"[e.player], Sgf.move(e)]);
+else if (e.desc.type !== "skip" || i === log.length - 1) out[out.length - 1][1] += `+${Sgf.move(e)}`;
+});
+if (crown && out.length) out[out.length - 1][1] += "#";
+return out.map(([side, t]) => `\n;${side}[${t}]`).join("");
 },
 text: (s) => String(s).replace(/[\\\]:]/g, "\\$&"),
 game(G) {
-const gives = G.handicap ? G.handicap.gives[0] + G.handicap.gives[1] : 0, t = G.time, side = G.result === 1 ? "B" : "W";
-const re = !G.ended ? "?" : G.how === "abort" ? "Void" : G.result === -1 ? "0" : `${side}+${{ resign: "R", time: "T" }[G.how] || ""}`;
-const info = [["PB", G.players[1].name], ["PW", G.players[0].name], G.players[1].rating && ["BR", G.players[1].rating], G.players[0].rating && ["WR", G.players[0].rating],
-["DT", new Date(G.created * 1000).toISOString().slice(0, 10)], gives && ["HA", gives], t.main !== undefined && ["TM", t.main], t.kind === "byo" && ["OT", `${t.periods}x${t.period} byo-yomi`], t.kind === "fischer" && ["OT", `${t.inc} s a turn`],
-["RE", re], ["ring", "last", "passes", "limit"].includes(G.how) && ["GC", { ring: "Won with a Crown", last: "A player summoned their last rank piece", passes: "Both players passed", limit: "Turn limit reached" }[G.how]]].filter(Boolean);
-const decrees = [1, 0].map((o) => `X${"WB"[o]}${G.decrees[o].map((a) => `[${a}]`).join("") || "[]"}`).join("");
-return `(;FF[4]CA[UTF-8]GM[99]AP[Nobles Court:1]RU[Nobles Court]SZ[17]${decrees}${info.map(([k, v]) => `${k}[${Sgf.text(v)}]`).join("")}${G.log.map((e) => `\n;${"WB"[e.player]}[${Sgf.move(e.desc)}]`).join("")})\n`;
+const gives = G.handicap ? G.handicap.gives[0] + G.handicap.gives[1] : 0, t = G.time, how = { ring: "Crown", last: "Roads", resign: "R", time: "T" }[G.how] || "";
+const re = !G.ended ? "?" : G.how === "abort" ? "Void" : G.result === -1 ? "0" : `${"HG"[G.result]}+${how}`;
+const info = [["PG", G.players[1].name], ["PH", G.players[0].name], G.players[1].rating && ["GR", G.players[1].rating], G.players[0].rating && ["HR", G.players[0].rating],
+["DT", new Date(G.created * 1000).toISOString().slice(0, 10)], gives && ["HA", gives], ["lower", "high"].includes(G.court) && ["CT", G.court === "lower" ? "Lower" : "High"], t.main !== undefined && ["TM", t.main], t.kind === "byo" && ["OT", `${t.periods}x${t.period} byo-yomi`], t.kind === "fischer" && ["OT", `${t.inc} s a turn`],
+["RE", re], G.how === "limit" && ["GC", "Turn limit reached"]].filter(Boolean);
+const decrees = [1, 0].map((o) => `${"HG"[o]}D[${G.decrees[o].map((a) => Sgf.CODES[a]).join("")}]`).join("");
+return `(;FF[4]CA[UTF-8]GM[99]RU[Nobles]VE[1]${decrees}${info.map(([k, v]) => `${k}[${Sgf.text(v)}]`).join("")}${Sgf.turns(G.log, G.ended && G.how === "ring")})\n`;
 },
 save(name, text) {
 const a = document.createElement("a");
@@ -945,21 +972,25 @@ find(id) { return Free.all().find((g) => g.id === id) || (Free.now && Free.now.i
 const Brain = {
 worker: null, net: null, waiting: null, count: 0, turn: Promise.resolve(),
 ask(q) { const p = Brain.turn.then(() => Brain._ask(q)); Brain.turn = p.catch(() => null); return p; },
-async _ask({ net, stop, ...q }) {
+async _ask({ net, stop, told, ...q }) {
+Brain.told = told || null;
 if (stop && stop()) return null;
 if (!Brain.worker) {
-Brain.worker = new Worker("static/worker.js"); Brain.net = null;
-Brain.worker.onmessage = ({ data }) => { if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
+Brain.worker = new Worker("static/worker.js?0c262228"); Brain.net = null;
+Brain.worker.onmessage = ({ data }) => { if (data.is === "thinking") return void (Brain.told && Brain.told(data.visits)); if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
 const say = (m) => new Promise((ok, no) => { Brain.waiting = [ok, no]; Brain.worker.postMessage(m); });
 if (Brain.net !== net) {
 Brain.net = null;
-const nets = await (await fetch("static/ai/nets/nets.json")).json();
+const nets = await (await fetch("static/ai/nets/nets.json?7dc2c26b")).json();
 if (!nets[net]) throw new Error("the network of this bot is missing");
 await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
-return say({ do: "think", id: ++Brain.count, ...q });
+const r = await say({ do: "think", id: ++Brain.count, card: Card.on(), ...q });
+if (r.broken) Card.failed();
+if (told) told(r.visits);
+return r;
 },
 warmed: new Set(),
 async warm(net) {
@@ -967,9 +998,9 @@ if (Brain.warmed.has(net)) return;
 Brain.warmed.add(net);
 try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
-const code = await (await get("ai-relaxed.wasm")).arrayBuffer();
-if (!WebAssembly.validate(code)) await (await get("ai.wasm")).arrayBuffer();
-const nets = await (await get("nets/nets.json")).json();
+const code = await (await get("ai-relaxed.wasm?3f009389")).arrayBuffer();
+if (!WebAssembly.validate(code)) await (await get("ai.wasm?97c35d26")).arrayBuffer();
+const nets = await (await get("nets/nets.json?7dc2c26b")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
 },
@@ -998,8 +1029,9 @@ const { g } = this, now = this.positions[this.positions.length - 1], positions =
 super.receive({ t: "game", ...now, id: g.id, log: [...this.log], time: { kind: "none" }, ranked: false, private: true, room: null, clock: null, ended: g.ended, how: g.how, result: g.winner, undos: false, hints: store.get("help") !== "off", undoBy: null, decrees: g.decrees, handicap: g.handicap || null,
 version: ++this.version, ratingChange: null, created: g.created, openBy: null, players: Free.players(g), watching: 0, seat: g.seat, legal: !g.ended && now.toMove === g.seat ? this.rules.moves() : [], contest: null, local: true, court: g.court || "royal" });
 this.positions = positions;
+if (g.ended && g.how !== "abort") this.finished();
 }
-finish(winner, how) { Object.assign(this.g, { ended: Date.now() / 1000, winner, how }); }
+finish(winner, how) { this.played = true; Object.assign(this.g, { ended: Date.now() / 1000, winner, how }); }
 move(a) {
 this.push(a); this.g.actions.push(a);
 let only;
@@ -1013,9 +1045,10 @@ const { g } = this, n = g.actions.length, now = this.positions[n];
 if (g.ended || this.left || now.toMove === g.seat) return;
 const legal = this.rules.legal(), gone = () => this.left || !!g.ended || g.actions.length !== n, began = performance.now(), p = g.bot.play;
 try {
-const a = legal.length === 1 ? legal[0] : (await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: 12, decrees: g.decrees, actions: [...g.actions], stop: gone }) || {}).action;
+let r;
+const a = legal.length === 1 ? legal[0] : (r = await Brain.ask({ net: p.net, visits: p.visits, style: p.style, loose: p.loose, seconds: p.seconds || 12, told: (v) => this.counted(v, p.visits), decrees: g.decrees, actions: [...g.actions], stop: gone }) || {}).action;
 await new Promise((ok) => setTimeout(ok, 600 - (performance.now() - began)));
-if (!gone()) this.move(a);
+if (!gone()) { if (r && r.moves && r.moves.length) Notes.keep(g, p.net, n, Notes.search(r, now.toMove)); this.move(a); }
 } catch (e) {
 if (!gone()) { toast(`The bot cannot move: ${e.message}.`, true); fill(this.acts, h("button", { class: "primary", onclick: () => this.next() }, "Try again"), h("button", { onclick: () => this.say("resign") }, "Resign")); }
 }
@@ -1024,21 +1057,9 @@ say(what, m = {}) {
 if (what === "move" && m.n === this.g.actions.length) this.move(m.action);
 if (what === "resign") { if (this.g.actions.length) this.finish(1 - this.g.seat, "resign"); else this.finish(null, "abort"); Brain.hush(); Free.save(this.g); this.show(); }
 if (what === "rematch") { const side = this.g.seat ? "host" : "guest"; Free.start(this.g.bot, side, myDecrees(side), this.g.hand || null, this.g.court || "royal", this.g.hints); }
-if (what === "onward") { const side = this.g.seat ? "guest" : "host"; const court = this.g.court === "lower" ? "high" : "royal"; store.set("court", court); Free.start(this.g.bot, side, myDecrees(side), null, court, this.g.hints); }
-if (what === "review") this.study();
+
 }
-async study() {
-if (this.studying) return;
-this.studying = true;
-const { g } = this, n = g.actions.length, R = this.R = { evals: Array(n + 1).fill(null), grades: [], running: true, ...(this.R ? { evals: this.R.evals } : {}) };
-const draw = () => { R.grades = this.grades(R.evals); if (!this.left) this.draw(); };
-draw();
-try {
-for (let i = n; i >= 0 && !this.left; i--) if (!R.evals[i]) { R.evals[i] = await this.judge(g.actions.slice(0, i)); draw(); }
-} catch (e) { if (!this.left) toast(`The review stopped: ${e.message}.`, true); }
-R.running = false; this.studying = false; draw();
-}
-async judge(actions) {
+async judge(actions, visits = 200, net = "champion", stop = () => this.left, seconds = 30) {
 const E = this.rules, at = [...actions], forced = [];
 const back = () => E.set(this.g.decrees, this.g.actions);
 try {
@@ -1051,7 +1072,7 @@ let out;
 if (now.phase === "over") out = { host: now.winner === -1 ? 0.5 : now.winner === 0 ? 1 : 0, sims: 0 };
 else {
 back();
-const r = await Brain.ask({ net: "champion", visits: 200, seconds: 20, decrees: this.g.decrees, actions: at, stop: () => this.left });
+const r = await Brain.ask({ net, visits, seconds, decrees: this.g.decrees, actions: at, stop });
 if (!r) return null;
 const host = (v) => ((now.toMove ? -v : v) + 1) / 2, total = r.moves.reduce((s, m) => s + m.visits, 0);
 E.set(this.g.decrees, at);
@@ -1164,11 +1185,7 @@ const mark = () => { for (const c of skins.querySelectorAll(".skin")) { const on
 const show = () => { const svg = el("svg", { viewBox: "0 0 700 700", class: "board thumb", "aria-hidden": "true" }); fill(board, svg); new Board(svg).draw({ tiles: demo.map(([x, y, kind, owner]) => ({ x, y, kind, owner })), alliances: [], log: [] }); fill(words, h("h2", {}, skinNow().name), h("p", { class: "muted" }, skinNow().about)); mark(); };
 const card = (s) => { const c = h("button", { class: "skin", "data-skin": s.id, title: s.about, onclick: () => { wearSkin(s.id); show(); } }, thumbnail(demo), h("b", {}, s.name)); wear(c, s); return c; };
 const drawSkins = () => { const at = skins.scrollTop; fill(skins, [["Light", false], ["Dark", true]].map(([name, dark]) => [h("h3", {}, name), h("div", { class: "skins" }, SKINS.filter((s) => s.dark === dark).map(card))])); show(); skins.scrollTop = at; };
-const voice = h("select", { id: "f-voice", onchange: () => (voice.value ? Motion.setVoice(voice.value) : Motion.setSound(false)) }, [["shogi", "On"], ["", "Off"]].map(([v, t]) => h("option", { value: v }, t)));
-const aid = h("select", { id: "f-help", onchange: () => store.set("help", aid.value) }, [["", "On"], ["off", "Off"]].map(([v, t]) => h("option", { value: v }, t)));
-aid.value = store.get("help") || "";
-voice.value = Motion.soundOn() ? Motion.voice() : "";
-fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, h("label", { for: "f-voice", class: "voice" }, "Sound", voice), h("label", { for: "f-help", class: "voice" }, "Board hints", aid)), skins));
+fill(box, h("p", { class: "muted" }, "Saved in this browser."), h("section", { class: "panel picker" }, h("div", { class: "chosen" }, board, words, settingRows(null, drawSkins)), skins));
 drawSkins();
 const on = skins.querySelector(".on"); if (on) skins.scrollTop += on.getBoundingClientRect().top - skins.getBoundingClientRect().top - 60;
 },
@@ -1203,11 +1220,11 @@ h("section", {}, h("h2", { class: "group" }, "What to expect"), h("dl", { class:
 fact("Length", "Most games take about 25 turns, both players together. There's no clock here, so take your time."),
 fact("Who goes first", "Guest. It's a huge advantage, so Guest starts with three Decrees and Host with four."),
 fact("Your first games", "Learn in the Lower Court, move up to the High Court, then play the full game in the Royal Court. PageBot is the easiest bot. Once you beat it, try the next."),
-fact("Getting better", "When a game is over, press Review with the AI. SovereignBot goes through every move and shows what it would have played."),
+fact("Getting better", "When a game is over, it opens in Review. SovereignBot goes through every move and shows what it would have played."),
 fact("Your games", "They're saved in this browser only. Nothing you do here is sent anywhere."))),
 h("div", { class: "row end" }, start(), h("a", { class: "button", href: "/play", "data-link": true }, "Choose a bot")));
 http("examples").then((E) => { for (const { key, box } of steps) { const e = { ...E[key], ...({ R3: { view: [-7, -3, 8, 5] }, crown: { view: [-8, -4, 8, 4] } })[key] }; fill(box, About.picture(e, e.before, key === "Mill" ? "Before" : "", !!e.show), e.after ? About.picture(e, e.after, "After") : null); } }, (e) => toast(e.message, true));
-fetch("static/assets/showcase.json").then((r) => (r.ok ? r.json() : null)).then((G) => G && this.play(G), () => {});
+fetch("static/assets/showcase.json?b3820bdc").then((r) => (r.ok ? r.json() : null)).then((G) => G && this.play(G), () => {});
 }
 leave() { clearTimeout(this.timer); }
 receive() {}
@@ -1275,7 +1292,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json", "site": "data/site.json" }[path]);
+const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?71beab50" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1300,60 +1317,387 @@ onchange(most || total === all ? DECREES.flatMap((k) => Array(count[k]).fill(k))
 draw();
 return box;
 }
+const EFFORT = {
+visits: [800, 1, 30000, "Playouts", "How many positions the bot looks at before a move, 30000 at most. More makes it stronger and slower."],
+seconds: [12, 1, 600, "Seconds a move", "The bot moves after this time, even if it hasn't done all its playouts. 600 at most."],
+};
+const within = (what, v, now) => { const [, least, most] = EFFORT[what], n = Math.round(Number(v)); return v === "" || !Number.isFinite(n) ? now : Math.max(least, Math.min(most, n)); };
+const effort = (key, usual = {}) => Object.fromEntries(Object.keys(EFFORT).map((k) => [k, within(k, store.get(`${key}-${k}`) ?? "", usual[k] || EFFORT[k][0])]));
+function effortBox(id, what, now, set) {
+const box = h("input", { id, type: "number", class: "effort", min: EFFORT[what][1], max: EFFORT[what][2], step: 1, inputmode: "numeric", onchange: () => { now = within(what, box.value, now); box.value = now; set(now); } });
+box.value = now;
+return box;
+}
+const why = (note) => h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?");
+const botList = (now, choose) => App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === now), onclick: () => choose(b) }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, "Updated", h("time", {}, b.updated))));
+const openGames = () => { const open = Free.open().filter((g) => g.actions.length); return open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : ""; };
+const effortRows = (key, usual) => [h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort(key, usual)[k], (n) => store.set(`${key}-${k}`, n))))),
+Card.place(h("div", { class: "cardline" }), () => [Card.box("f-card"), h("label", { for: "f-card" }, "Use graphics card"), why(CARD_NOTE), h("small", { class: "muted", role: "status" }, Card.state)])];
+const deviceNote = () => h("small", { class: "muted" }, "The bot runs on your device, so your device limits how fast and how strong it plays.");
+const Card = {
+ok: false, bad: false, asking: false, state: "", places: [],
+async check(waits = [500, 2000, 6000]) {
+if (!navigator.gpu || Card.ok || Card.bad || Card.asking) return;
+Card.asking = true;
+for (const wait of [...waits, null]) {
+try { const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }); Card.ok = !!a && !(a.info && a.info.isFallbackAdapter); } catch (e) { Card.ok = false; }
+if (Card.ok || wait === null) break;
+await new Promise((f) => setTimeout(f, wait));
+}
+Card.asking = false;
+if (Card.ok) { Card.show(); if (Card.on()) Card.test(); }
+},
+on: () => Card.ok && store.get("card") === "on",
+place(node, make) { if (!Card.ok) Card.check(); Card.places = Card.places.filter((p) => p.node.isConnected).concat({ node, make }); fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; return node; },
+show() { for (const { node, make } of Card.places) { fill(node, Card.ok ? make() : null); node.hidden = !Card.ok; } },
+box: (id) => { const b = h("input", { id, type: "checkbox", onchange: () => { store.set("card", b.checked ? "on" : "off"); Card.state = ""; if (b.checked) Card.test(); else Card.show(); } }); b.checked = Card.on(); return b; },
+async test() {
+if (Card.state) return;
+Card.state = "Checking…"; Card.show();
+let r = null;
+try { r = await Brain.ask({ net: App.bots[App.bots.length - 1].play.net, visits: 100, seconds: 20, decrees: [[...DECREES], [...DECREES]], actions: [] }); } catch (e) {  }
+if (!Card.ok || !Card.on()) return;
+Card.state = r && r.card ? "Ready" : ""; Card.show();
+},
+failed() { if (!Card.ok) return; Card.ok = false; Card.bad = true; Card.state = ""; store.set("card", "off"); Card.show(); toast("The graphics card didn't work, so the bot uses the processor."); },
+};
+const CARD_NOTE = "Usually much faster, so the bot gets through more playouts in the same time. Turn it off if anything goes wrong.";
+FreeGame.prototype.counted = function (done, most) {
+if (this.left || this.g.ended) return;
+this.count = { n: this.g.actions.length, text: `${done.toLocaleString("en")} of ${most.toLocaleString("en")} playouts` };
+const line = this.status.querySelector("p");
+if (line && this.view === null) line.textContent = this.count.text;
+};
+const COURTS = [["lower", "Lower Court", "Squires, Knights and Heralds"], ["high", "High Court", "Adds the Decrees"], ["royal", "Royal Court", "Adds the Consort and Assassin"]];
+const OWN = {
+rules: /^Nobles/, wrong: "This file isn't a Nobles’ Court game.", example: "(;FF[4]CA[UTF-8]GM[99]RU[Nobles]VE[1]…",
+sets: ["HD", "GD"], exact: false, badSet: "The Decrees in the file are more than four, or more than two are the same.", ends: { Crown: "ring", Roads: "last", R: "resign", T: "time" },
+picker: (value, set) => decreePicker(value, set, 4), key: (bot) => `bot-${bot.name}`, settings: () => null,
+again(g) {
+const { bot, seat, court } = g.again, at = COURTS.findIndex(([id]) => id === court), up = g.result.winner === seat && at >= 0 ? COURTS[at + 1] : null, side = seat ? "guest" : "host", other = seat ? "host" : "guest";
+return up ? h("button", { class: "primary", onclick: () => { store.set("court", up[0]); Free.start(bot, side, myDecrees(side), null, up[0]); } }, `Next: ${up[1]}`)
+: h("button", { class: "primary", onclick: () => Free.start(bot, other, myDecrees(other), null, court || "royal") }, "Rematch");
+},
+};
+function sgfHelp() {
+const c = (t) => h("code", {}, t), table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "list sgf" }, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((r) => h("tr", {}, r.map((x) => h("td", {}, x))))));
+const N = theme.names, code = (k) => h("span", { class: "tilecode" }, pieceIcon(k, 0, 26), c(Sgf.CODES[k]), N[k]);
+return [h("h2", { class: "group", id: "sgf" }, "SGF"),
+h("p", {}, "SGF stands for Smart Game Format. It keeps game files small: only the moves are written down, so a whole game is a few hundred characters of plain text. You get the file with Download SGF on the review board."),
+h("pre", { class: "sgf" }, "(;FF[4]CA[UTF-8]GM[99]RU[Nobles]VE[1]GD[WMB]HD[WMBF]PG[You]PH[SovereignBot]RE[G+Crown]\n;G[WK]\n;G[I1-H3]\n;H[WH@I1]\n;G[WH@A9]\n…\n;H[I17-J16+W@E5]\n…\n;G[J3-J6#])"),
+h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from 1 to 17, as along the edges of the board. Guest's first piece starts at ", c("I1"), ", Host's at ", c("I17"), ". The centre is ", c("I9"), "."),
+h("h3", {}, "Pieces"), h("div", { class: "codes" }, KINDS.map(code)),
+h("h3", {}, "Turns"), h("p", {}, "Every turn starts with a semicolon and the player: ", c("G"), " for Guest, ", c("H"), " for Host."),
+table(["Written", "Meaning"], [
+[c(";G[WK]"), "The first turn: the piece both players start with, here a White Knight."],
+[c("WH@A9"), "Summon a White Herald at the Hall at A9."],
+[c("I1-H3"), "Move the piece at I1 to H3."],
+[c("I17xH16"), "Move it there and capture what stands on H16."],
+[c("+"), "The bonus, in the same turn. A bonus that wasn't used is left out."],
+[c("+C@A9"), "As the bonus, summon the Consort at A9."],
+[c("+W@E5"), "As the bonus, place a Wall at E5. Mill and Blight are written the same way."],
+[c("+F@E5-F6"), "The Ferry goes to E5 and carries the piece there to F6."],
+[c("+F@E5"), "The Ferry removes the Decree at E5."],
+[c("#"), "This turn closed the Crown."]]),
+h("h3", {}, "The first line"), table(["Written", "Meaning"], [
+[[c("FF"), " ", c("CA"), " ", c("GM")], "The version of SGF, the character set, and 99 for a game without a number of its own in SGF."],
+[[c("RU"), " ", c("VE")], "The rules, and the version of this format."], [[c("GD"), " ", c("HD")], "The Decrees of Guest and Host: W, M, B and F."],
+[c("CT"), "The Court, Lower or High. The Royal Court is left out."],
+[[c("PG"), " ", c("PH")], "The players, Guest and Host."], [c("DT"), "The date."],
+[c("RE"), h("span", {}, "The result: winner and how, such as ", c("G+Crown"), ", ", c("H+Roads"), " or ", c("G+R"), " for a resignation. ", c("0"), " is a draw, ", c("?"), " an unfinished game.")]])];
+}
 function playPage() {
 let court = store.get("court") || "";
-if (!["lower", "high", "royal"].includes(court)) court = freeRows() ? "royal" : "lower";
+if (!COURTS.some(([id]) => id === court)) court = freeRows() ? "royal" : "lower";
 let bot = App.bots.find((b) => b.name === store.get("bot")) || App.bots[0], decrees;
-const start = h("button", { class: "primary", onclick: () => { store.set("bot", bot.name); store.set("side", side.value); store.set("court", court); if (court !== "lower") store.set(`decrees-${half()}`, JSON.stringify(decrees));
-const seat = side.value === "random" ? ["host", "guest"][Math.floor(Math.random() * 2)] : side.value;
-Free.start(bot, seat, seat !== half() ? [...decrees, ...(extra() ? [extra()] : [])] : decrees, null, court); } });
-const side = h("select", { id: "f-side" }, [["guest", `${theme.players[1]}, who moves first`], ["host", theme.players[0]], ["random", "Random"]].map(([v, t]) => h("option", { value: v }, t)));
-side.value = store.get("side") || "guest";
 const half = () => (side.value === "host" ? "host" : "guest");
 const extra = () => (decrees.length === 3 ? GIVEN_UP.find((k) => !decrees.includes(k)) : null);
-const decreeBox = h("div", { class: "label" }), note = h("small", { class: "muted" });
+const start = h("button", { class: "primary", onclick: () => { store.set("bot", bot.name); store.set("side", side.value); store.set("court", court); if (court !== "lower") store.set(`decrees-${half()}`, JSON.stringify(decrees));
+const seat = side.value === "random" ? ["host", "guest"][Math.floor(Math.random() * 2)] : side.value;
+Free.start({ ...bot, play: { ...bot.play, ...effort(OWN.key(bot), bot.play) } }, seat, seat !== half() ? [...decrees, ...(extra() ? [extra()] : [])] : decrees, null, court); } });
+const side = h("select", { id: "f-side" }, [["guest", `${theme.players[1]}, who moves first`], ["host", theme.players[0]], ["random", "Random"]].map(([v, t]) => h("option", { value: v }, t)));
+side.value = store.get("side") || "guest";
+const decreeBox = h("div", { class: "label" }), note = h("small", { class: "muted" }), efforts = h("div", { class: "label" });
 const tell = () => { note.textContent = side.value === "random" && extra() ? `As Host you also get a ${theme.names[extra()]}.` : ""; };
 const pick = () => { decrees = myDecrees(half()); fill(decreeBox, `Your Decrees, up to ${most(half())}`, decreePicker(decrees, (a) => { decrees = a; tell(); }, most(half())), note); };
 side.onchange = pick; pick();
-const COURTS = [["lower", "Lower Court", "Squires, Knights and Heralds"], ["high", "High Court", "Adds the Decrees"], ["royal", "Royal Court", "Adds the Consort and Assassin"]], courts = h("div", { class: "courts", role: "group", "aria-label": "Pieces in the game" });
+const courts = h("div", { class: "courts", role: "group", "aria-label": "Pieces in the game" });
 const drawCourts = () => { fill(courts, COURTS.map(([id, name, what]) => h("button", { class: "size-pick", "aria-pressed": String(court === id), onclick: () => { court = id; drawCourts(); } }, h("b", {}, name), h("small", { class: "muted" }, what)))); decreeBox.hidden = court === "lower"; };
 drawCourts();
 const list = h("div", { class: "bots", role: "group", "aria-label": "Bots" });
 const draw = () => {
-fill(list, App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === bot), onclick: () => { bot = b; draw(); } }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about))));
+fill(list, botList(bot, (b) => { bot = b; draw(); })); fill(efforts, effortRows(OWN.key(bot), bot.play));
 fill(start, `Play ${bot.name}`); Brain.warm(bot.play.net);
 };
-const open = Free.open().filter((g) => g.actions.length), done = freeRows();
-$main.append(h("h1", {}, "Play against a bot"), h("p", {}, "Learn in the Lower Court, move up to the High Court, then play the full game in the Royal Court."),
-open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : "",
-courts, h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side),
-decreeBox, start,
-h("small", { class: "muted" }, "The bot thinks on your own device, for up to 12 seconds a move. Slower devices make it a bit weaker."), h("a", { class: "button", href: "/style", "data-link": true }, "Change the board"))));
-if (done) $main.append(h("h2", { class: "group" }, "Your finished games"), h("p", { class: "muted" }, "Open one to review it. They're only kept in this browser."), h("div", { class: "scroll" }, done));
+$main.append(h("h1", {}, "Play against a bot"), openGames(), courts,
+h("div", { class: "choose" }, list, h("section", { class: "panel setup" }, h("label", { for: "f-side" }, "You play", side), decreeBox, efforts, start, deviceNote())));
 draw();
 return { title: "Play" };
 }
-function stylePage() {
-const box = h("div", { class: "tabbody" });
-$main.append(h("h1", {}, "Board"), h("p", {}, h("a", { href: "/play", "data-link": true }, "Back to Play")), box); Style.style(box);
-return { title: "Style" };
+const Lab = {
+KEY: "emblem-review",
+save(g) { Lab.now = g; try { localStorage.setItem(Lab.KEY, JSON.stringify(g)); } catch (e) {  } },
+load() { if (Lab.now) return Lab.now; try { const g = JSON.parse(localStorage.getItem(Lab.KEY)); return g && Array.isArray(g.actions) && Array.isArray(g.decrees) ? g : null; } catch (e) { return null; } },
+open(g) { Lab.save({ created: Date.now() / 1000, names: ["Host", "Guest"], decrees: [[...DECREES], [...DECREES]], actions: [], main: null, at: g.actions && g.actions.length ? 1 : 0, result: null, ...g }); go("/review/board"); },
+};
+const outcome = (t) => { const m = /^([GH])\+(\w+)$/.exec(t || ""); return m && OWN.ends[m[2]] ? { winner: m[1] === "G" ? 1 : 0, how: OWN.ends[m[2]] } : t === "0" ? { winner: -1, how: "last" } : null; };
+Sgf.read = (text, rules) => {
+if (text.length > 200000) throw new Error("The file is too big.");
+const nodes = [], tags = {};
+for (let i = 0, open = 0; i < text.length;) {
+const c = text[i];
+if (c === ")" && open) break;
+if (c === "(") open++;
+if (c === ";") nodes.push([]);
+const m = /^([A-Z]{1,3})\s*\[/.exec(text.slice(i, i + 12));
+if (!m) { i++; continue; }
+if (!nodes.length) throw new Error("This isn't an SGF file.");
+i += m[0].length;
+let v = "";
+while (i < text.length && text[i] !== "]") { if (text[i] === "\\") i++; v += text[i++] || ""; }
+i++;
+nodes[nodes.length - 1].push([m[1], v.trim()]);
+while (/\s/.test(text[i] || "")) i++;
+while (text[i] === "[") { i++; while (i < text.length && text[i] !== "]") i += text[i] === "\\" ? 2 : 1; i++; }
 }
+if (!nodes.length) throw new Error("This isn't an SGF file.");
+for (const [k, v] of nodes[0]) tags[k] = v;
+if (!OWN.rules.test(tags.RU || "")) throw new Error(OWN.wrong);
+const kinds = Object.fromEntries(DECREES.map((k) => [Sgf.CODES[k], k])), set = (t) => {
+if (t === undefined && !OWN.exact) return [...DECREES];
+const l = [...(t || "")].map((c) => kinds[c]);
+if (l.length > 4 || (OWN.exact && l.length !== 4) || l.some((k) => !k || l.filter((q) => q === k).length > 2)) throw new Error(OWN.badSet);
+return l;
+};
+const decrees = [set(tags[OWN.sets[0]]), set(tags[OWN.sets[1]]), ...(/^(Lower|High)$/.test(tags.CT || "") ? ["plain"] : [])], actions = [];
+rules.set(decrees, []);
+const code = (b, a) => Sgf.move(entryOf(b, a)).replace("x", "-"), play = (a) => { rules.x.ai_play(a); actions.push(a); };
+const skip = () => { const b = rules.board(); if (b.phase === "bonus") play(rules.moves().find((m) => m.type === "skip").id); };
+let turn = 0;
+for (const n of nodes) for (const [k, v] of n) {
+if (k !== "G" && k !== "H") continue;
+turn++;
+skip();
+if (rules.board().toMove !== (k === "G" ? 1 : 0)) throw new Error(`Turn ${turn}, ${v}: it's the other player's turn.`);
+for (const part of v.replace(/#$/, "").split("+").filter(Boolean)) {
+const b = rules.board(), a = rules.legal().find((x) => code(b, x) === part.replace("x", "-") && describeAction(x).type !== "skip");
+if (a === undefined) throw new Error(`Turn ${turn}, ${v}: ${part} isn't a legal move there.`);
+play(a);
+}
+}
+return { names: [tags.PH || "Host", tags.PG || "Guest"].map((s) => s.slice(0, 40)), decrees, actions, result: outcome(tags.RE) };
+};
+function reviewPage(arg) {
+if (arg === "board" && Lab.load()) { store.set("reviewing", "on"); return new Study(); }
+store.set("reviewing", "off");
+const err = h("p", { class: "error", role: "alert" }), text = h("textarea", { id: "f-sgf", rows: 6, spellcheck: "false", placeholder: OWN.example });
+const read = async (s) => { err.textContent = ""; try { Lab.open(Sgf.read(s, await Engine.open("static/ai/"))); } catch (e) { err.textContent = e.message; } };
+const file = h("input", { type: "file", id: "f-file", accept: ".sgf,.txt", onchange: async () => { const f = file.files[0]; file.value = ""; if (f) read(f.size > 200000 ? "x".repeat(200001) : await f.text()); } });
+const sides = [[...DECREES], [...DECREES]], start = h("button", { class: "primary", onclick: () => Lab.open({ decrees: sides.map((l) => [...l]) }) }, "Open the board");
+const side = (o) => h("div", { class: "label" }, `${theme.players[o]}'s Decrees`, OWN.picker(sides[o], (a) => { sides[o] = a; start.disabled = sides.some((l) => !l); }));
+const games = freeRows(), last = Lab.load();
+const drop = h("section", { class: "panel setup flat", ondragover: (e) => e.preventDefault(), ondrop: async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.size <= 200000) read(await f.text()); } },
+h("h2", {}, "Open a game"), h("label", { for: "f-file" }, "An SGF file", file), h("label", { for: "f-sgf" }, "Or paste it here", text), h("button", { class: "primary", onclick: () => read(text.value) }, "Open"), err);
+$main.append(h("h1", {}, "Review"), ...(games ? [h("h2", { class: "group" }, "Your games"), h("div", { class: "scroll" }, games)] : []),
+last && !last.from ? h("div", { class: "left" }, h("a", { class: "button", href: "/review/board", "data-link": true }, `Go on with ${last.names[1]} against ${last.names[0]}`)) : "",
+h("div", { class: "openers" }, drop, h("section", { class: "panel setup flat" }, h("h2", {}, "Empty board"), side(1), side(0), start)));
+$main.append(...sgfHelp());
+return { title: "Review" };
+}
+Lab.of = (g, at) => ({ names: Free.players(g).map((p) => p.name), decrees: [...g.decrees], actions: [...g.actions], main: null, at, created: g.created, notes: g.notes, from: g.id, again: { bot: g.bot, seat: g.seat, court: g.court }, result: { winner: g.winner, how: g.how } });
+class Study extends Game {
+constructor() {
+super("review");
+this.g = Lab.load(); this.open = true; this.left = false; this.title = "Review"; this.tab = "review"; this.turn = 0; this.seen = new Map();
+this.net = Study.nets().some((b) => b.play.net === store.get("lab")) ? store.get("lab") : Study.nets()[0].play.net; this.job = null; this.most = effort("lab", { visits: 800, seconds: 30 });
+this.R = { evals: [], grades: [], running: false };
+if (Lab.kept && Lab.kept.g === this.g && Lab.kept.net === this.net) { this.seen = Lab.kept.seen; this.job = Lab.kept.job; }
+Engine.open("static/ai/").then((e) => { if (this.left) return; this.rules = e; try { this.lay(Math.min(this.g.at || 0, this.g.actions.length)); } catch (x) { Lab.now = null; localStorage.removeItem(Lab.KEY); toast("That game could not be opened.", true); go("/review"); } },
+(e) => fill($main, h("p", { class: "empty" }, `The board could not be loaded: ${e.message}.`)));
+}
+receive() {}
+leave() { Lab.kept = { g: this.g, net: this.net, seen: this.seen, job: this.job }; this.left = true; this.turn++; Brain.hush(); super.leave(); }
+at() { return this.view === null ? this.g.actions.length : this.view; }
+lay(n) {
+const { g, rules } = this;
+this.letGo(); this.sel = null; this.turn++; Brain.hush();
+rules.set(g.decrees, []);
+this.positions = [rules.board()]; const log = [];
+let legal = n === 0 ? rules.moves() : [];
+g.actions.forEach((a, i) => { log.push(entryOf(this.positions[i], a)); if (!rules.x.ai_play(a)) throw new Error("not legal"); this.positions.push(rules.board()); if (i + 1 === n) legal = rules.moves(); });
+this.view = n === g.actions.length ? null : n;
+if (this.job && (this.job.line !== this.key(g.actions.length) || (!this.job.all && this.job.at !== n))) this.job = null;
+const now = this.positions[n];
+if (now.phase === "over") legal = [];
+g.at = n; Lab.save(g);
+this.G = { ...now, id: "review", log, legal, time: { kind: "none" }, clock: null, ended: null, how: null, result: null, hints: store.get("help") !== "off", decrees: g.decrees, handicap: null, seat: null, version: this.turn, created: g.created, court: g.decrees[2] ? (g.decrees[0].length + g.decrees[1].length ? "high" : "lower") : "royal", players: g.names.map((name) => ({ name, anon: true, online: true })), local: true, watching: 0, contest: null };
+this.mark(); this.draw(); this.think();
+}
+step(i) { this.lay(Math.max(0, Math.min(this.g.actions.length, i))); }
+pos() { return { ...this.positions[this.at()], log: this.G.log.slice(0, this.at()), legal: this.G.legal }; }
+myMove() { return this.G.legal.length > 0; }
+hasReview() { return true; }
+key(n) { return this.g.actions.slice(0, n).join(); }
+mark() { this.seed(); this.R.evals = this.positions.map((_, i) => this.seen.get(this.key(i)) || null); this.R.grades = this.grades(this.R.evals); }
+play(a) {
+const { g } = this, n = this.at();
+if (g.actions[n] === a.id) return this.lay(n + 1);
+if (n < g.actions.length && !g.main) g.main = { actions: [...g.actions], at: n };
+g.actions = [...g.actions.slice(0, n), a.id];
+this.lay(n + 1);
+}
+back() { const { g } = this, m = g.main; g.main = null; g.actions = m.actions; this.lay(m.at); }
+say() {}
+async think() {
+const turn = this.turn, n = this.at(), stop = () => this.left || turn !== this.turn, most = this.most.visits, quick = Math.min(200, most), all = this.g.actions.map((_, i) => i).concat(this.g.actions.length).reverse(), job = this.job;
+try {
+for (const visits of new Set([Math.min(100, most), quick])) if (!await this.look(n, visits, stop)) return;
+if (job) {
+for (const i of job.all ? [n, ...all.filter((i) => i !== n)] : [n]) {
+for (const visits of job.all ? [most] : [400, 1600, 5000].filter((v) => v < most).concat(most)) if (!await this.look(i, visits, stop)) return;
+job.done = all.filter((i) => { const e = this.seen.get(this.key(i)); return e && (!e.sims || e.sims >= most || e.short >= this.most.seconds); }).length; gently(this);
+}
+this.job = null; this.draw();
+}
+for (const i of all) if (!await this.look(i, quick, stop)) return;
+} catch (e) { if (!stop()) { this.job = null; this.draw(); toast(`Nobles could not look at this: ${e.message}.`, true); } }
+}
+examine(all) {
+this.job = this.job && this.job.all === all ? null : { all, done: 0, total: all ? this.g.actions.length + 1 : 1, line: this.key(this.g.actions.length), at: this.at() };
+this.turn++; Brain.hush(); this.draw(); this.think();
+}
+async look(n, visits, stop) {
+const seconds = this.most.seconds, key = this.key(n), was = this.seen.get(key);
+if (was && (!was.sims || was.sims >= visits || (was.short && was.short >= this.most.seconds))) return !stop();
+const e = await this.judge(this.g.actions.slice(0, n), visits, this.net, stop, seconds);
+if (stop() || !e) return false;
+if (e.sims && e.sims < visits) e.short = seconds;
+if (!was || e.sims >= was.sims) this.seen.set(key, e); else was.short = e.short;
+if (n <= (this.g.main ? this.g.main.at : this.g.actions.length)) { Notes.keep(this.g, this.net, n, Notes.pack(this.seen.get(key))); Lab.save(this.g); if (this.g.from) Free.note(this.g); }
+this.mark(); gently(this);
+return true;
+}
+seed() {
+const { g } = this, known = (g.notes || {})[this.net] || {}, line = g.main ? g.main.at : g.actions.length;
+for (const [i, note] of Object.entries(known)) if (i <= line && !this.seen.has(this.key(i))) this.seen.set(this.key(i), Notes.open(note, this.positions[i]));
+}
+get looking() { const { g } = this, n = this.at(); return n < g.actions.length || (n > 0 && !g.main && !!(g.result && g.result.how)); }
+analysis(row) {
+const again = () => { this.turn++; Brain.hush(); this.mark(); this.draw(); this.think(); };
+const who = h("select", { id: "f-lab", onchange: () => { this.net = who.value; store.set("lab", who.value); this.seen.clear(); again(); } }, Study.nets().map((b) => h("option", { value: b.play.net }, b.name)));
+who.value = this.net;
+return [row("f-lab", "Analysis", who), ...Object.keys(EFFORT).map((k) => row(`f-lab-${k}`, k === "seconds" ? "Seconds a position" : EFFORT[k][3], effortBox(`f-lab-${k}`, k, this.most[k], (n) => { this.most = { ...this.most, [k]: n }; store.set(`lab-${k}`, n); again(); })))];
+}
+drawStatus() {
+const { g, G } = this, P = this.pos(), n = this.at(), r = g.result, over = P.phase === "over", m = (P.endReason || "").match(/(\d+)-(\d+)$/);
+const ended = n === g.actions.length && !g.main && r && r.how, head = ended ? [r.winner === -1 ? "" : stone(r.winner), resultText(r.winner, r.how)] : over ? (P.winner === -1 ? "Draw" : [stone(P.winner), `${theme.players[P.winner]} wins${m ? "" : ` by ${W("crown")}`}`]) : [stone(P.toMove), `${theme.players[P.toMove]} to move`];
+const sub = over ? (m ? `Alliances across the Royal Roads: ${m[1]} to ${m[2]}.` : "") : P.phase === "opening" && !g.actions.length ? `Choose the ${RANKED()} both start with.` : `Move ${n} of ${g.actions.length}${P.phase === "bonus" ? ", bonus" : ""}${g.main ? ", side line" : ""}.`;
+fill(this.status, h("h1", {}, head), h("p", { class: "muted" }, sub || "\u00a0", g.main ? [" ", h("a", { href: "#/review/board", onclick: (e) => { e.preventDefault(); this.back(); } }, "Back to the game")] : null));
+const opening = P.phase === "opening" && G.legal.length > 0 && !this.looking, skip = !this.looking && G.legal.find((a) => a.type === "skip");
+this.pick.hidden = !opening;
+fill(this.pick, opening ? G.legal.map((a) => h("button", { onclick: () => this.play(a) }, pieceIcon(a.kind, 1, 32), theme.names[a.kind])) : null);
+fill(this.acts, skip ? h("button", { class: "primary", onclick: () => this.play(skip) }, "End turn") : null, g.again ? OWN.again(g) : null, g.actions.length ? [analysisButtons(this), h("button", { onclick: () => Sgf.save(`${g.names[1]}-${g.names[0]}`, Sgf.game({ ...G, ...this.outcome() })) }, "Download SGF")] : null);
+}
+outcome() {
+const e = this.positions[this.positions.length - 1], r = this.g.main ? null : this.g.result;
+if (e.phase === "over") return { ended: 1, result: e.winner, how: e.endReason === "Crown" ? "ring" : "last" };
+return r && r.how ? { ended: 1, result: r.winner, how: r.how } : {};
+}
+}
+Study.nets = () => App.bots.slice().reverse().filter((b, i, l) => l.findIndex((x) => x.play.net === b.play.net) === i);
+Study.prototype.judge = FreeGame.prototype.judge;
+Study.prototype.grades = FreeGame.prototype.grades;
+const Notes = {
+round: (x) => Math.round(x * 1e4) / 1e4,
+pack: (e) => [Notes.round(e.host), e.sims, e.forced ? 1 : 0, e.short || 0, (e.ideas || []).map((d) => [d.action, Notes.round(d.host), Notes.round(d.share)])],
+open: ([host, sims, forced, short, ideas], board) => ({ host, sims, forced: !!forced, ...(short ? { short } : {}), ...(ideas.length ? { ideas: ideas.map(([action, chance, share]) => ({ ...entryOf(board, action), action, host: chance, share })) } : {}) }),
+search(r, toMove) {
+const host = (v) => ((toMove ? -v : v) + 1) / 2, total = r.moves.reduce((s, m) => s + m.visits, 0);
+return Notes.pack({ host: host(r.moves[0].value), sims: r.visits, ideas: r.moves.slice(0, 5).filter((m, i) => !i || m.visits >= 0.01 * total).map((m) => ({ action: m.action, host: host(m.value), share: m.visits / total })) });
+},
+keep(g, net, n, note) { const all = (g.notes = g.notes || {}), mine = (all[net] = all[net] || {}); if (!mine[n] || !note[1] || note[1] >= mine[n][1]) mine[n] = note; },
+};
+function gently(page) {
+const on = document.activeElement;
+if (!on || !on.matches("input, select") || !$main.contains(on)) page.draw(); else if (page.tab === "review") page.drawReview();
+}
+Free.note = (g) => { try { localStorage.setItem("emblem-free", JSON.stringify(Free.all().map((x) => (x.id === g.from ? { ...x, notes: g.notes } : x)))); } catch (e) {  } };
+FreeGame.prototype.hasReview = () => false;
+FreeGame.prototype.finished = function () {
+const move = (at) => { if (this.left) return; Lab.save(Lab.of(this.g, at)); history.replaceState(null, "", "#/review/board"); route(); };
+if (this.played) setTimeout(() => move(this.g.actions.length), 1200); else move(Math.min(1, this.g.actions.length));
+};
+const analysisButtons = (page) => [[false, "Analyze", "Look longer at this position."], [true, "Full analysis", "Look longer at every position of the game."]].map(([all, name, note]) => {
+const on = page.job && page.job.all === all;
+return h("button", { title: on ? "Stop" : note, "aria-pressed": String(!!on), onclick: () => page.examine(all) }, on ? "Stop" : name);
+});
+function settingRows(game, redraw = () => {}) {
+const row = (id, name, input, note) => h("div", { class: "setrow" }, h("label", { for: id }, name), note ? h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?") : h("span"), input);
+const flip = (key, then = () => {}, usual = "on") => { const b = h("input", { id: `g-${key}`, type: "checkbox", onchange: () => { store.set(key, b.checked ? "on" : "off"); then(b.checked); if (game) game.draw(); } }); b.checked = (store.get(key) || usual) !== "off"; return b; };
+const sound = h("input", { id: "g-sound", type: "checkbox", onchange: () => (sound.checked ? Motion.setVoice("shogi") : Motion.setSound(false)) }); sound.checked = Motion.soundOn();
+const skin = game && h("select", { id: "g-skin", onchange: () => { wearSkin(skin.value); game.redraw(); } }, SKINS.map((s) => h("option", { value: s.id }, s.name)));
+if (skin) skin.value = skinNow().id;
+return h("div", { class: "setrows" }, skin ? row("g-skin", "Board", skin) : null, OWN.settings(row, game, redraw), game && game.analysis ? game.analysis(row) : null,
+game && game.g && game.g.bot && !game.g.ended ? Object.keys(EFFORT).map((k) => row(`g-${k}`, EFFORT[k][3], effortBox(`g-${k}`, k, game.g.bot.play[k] || EFFORT[k][0], (n) => { game.g.bot = { ...game.g.bot, play: { ...game.g.bot.play, [k]: n } }; Free.save(game.g); store.set(`${OWN.key(game.g.bot)}-${k}`, n); }), `${EFFORT[k][4]} Counts from the bot's next move.`)) : null, Card.place(h("div", { class: "setrow" }), () => [h("label", { for: "g-card" }, "Use graphics card", Card.state ? h("small", { class: "muted" }, ` ${Card.state}`) : null), why(CARD_NOTE), Card.box("g-card")]),
+row("g-sound", "Piece sound", sound),
+row("g-help", "Board hints", flip("help", (on) => { if (game) game.G.hints = on; }), "Marks partners and enemies of the piece you pick up, and says why a move isn't possible."),
+row("g-loose", "Loose placement", flip("loose", undefined, "off"), "Pieces land slightly off centre, as if put down by hand."),
+row("g-names", "Coordinates", flip("names", (on) => { if (game) { game.boardBox.classList.toggle("named", on); game.board.names = on; game.board.build(); } }, "off")),
+row("g-drag", "Drag pieces", flip("drag"), "Pick a piece up and drop it where it goes. Clicking always works too."));
+}
+function settingsPage() {
+const box = h("div", { class: "tabbody" });
+$main.append(h("h1", {}, "Settings"), box); Style.style(box);
+return { title: "Settings" };
+}
+function wayBack() {
+const here = App.page instanceof FreeGame ? App.page.g : null, a = document.getElementById("back");
+if (here && !here.ended) store.set("playing", here.id);
+const g = !here && Free.open().find((x) => x.id === store.get("playing"));
+a.hidden = !g;
+if (g) a.href = `#/free/${g.id}`;
+}
+document.addEventListener("click", (e) => {
+const page = App.page;
+if (!e.target.closest('[data-nav="settings"]') || !(page instanceof Game) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+e.preventDefault(); page.tab = "settings"; page.options = null; page.draw(); page.tabs.scrollIntoView({ block: "nearest" });
+});
+document.addEventListener("click", (e) => {
+if (!e.target.closest('[data-nav="review"]') || App.page instanceof Study || store.get("reviewing") !== "on" || !Lab.load() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+e.preventDefault(); go("/review/board");
+});
 function header() { document.title = App.page && App.page.title ? `${App.page.title} · Nobles’ Court` : "Nobles’ Court"; }
 function go(path) { if (location.hash === `#${path}`) route(); else location.hash = path; }
 function route() {
 const [, page = "", arg = ""] = location.hash.slice(1).split("/");
 if (App.page && App.page.leave) App.page.leave();
-const make = { play: playPage, rules: () => Pages.rules(), style: stylePage, free: () => new FreeGame(arg) }[page] || (() => new About()), at = page in { play: 1, rules: 1, style: 1, free: 1 } ? page : "about";
-$main.className = { free: "game", style: "settings" }[at] || at;
+const make = { play: playPage, rules: () => Pages.rules(), settings: settingsPage, review: () => reviewPage(arg), free: () => new FreeGame(arg) }[page] || (() => new About()), at = page in { play: 1, rules: 1, settings: 1, review: 1, free: 1 } ? page : "about";
+$main.className = at === "free" || (at === "review" && arg === "board" && Lab.load()) ? "game" : at;
 $main.replaceChildren();
 App.page = make();
-document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (at === "free" || at === "style" ? "play" : at)));
-header();
+document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (at === "free" ? "play" : at)));
+header(); wayBack();
 window.scrollTo(0, 0);
 }
 (async () => {
 try { const d = await http("site"); SKINS = d.skins; App.bots = d.bots; } catch (e) { $main.append(h("p", { class: "empty" }, "The page could not be loaded. Try again in a moment.")); return; }
-wearSkin();
+wearSkin(); Card.check();
 window.addEventListener("hashchange", route);
 route();
 })();
+const Fresh = {
+last: 0,
+async look(first) {
+if (!first && (App.page instanceof Game || Date.now() - Fresh.last < 60000)) return;
+Fresh.last = Date.now();
+try {
+const own = document.querySelector('script[src*="app.js"]').getAttribute("src"), r = await fetch("index.html", { cache: "no-store" }), now = r.ok && /static\/app\.js\?\w+/.exec(await r.text());
+if (!now || now[0] === own || sessionStorage.getItem("emblem-fresh") === now[0] || (!first && App.page instanceof Game)) return;
+sessionStorage.setItem("emblem-fresh", now[0]);
+location.reload();
+} catch (e) {  }
+},
+};
+Fresh.look(true);
+window.addEventListener("hashchange", () => setTimeout(() => Fresh.look()));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) Fresh.look(); });
