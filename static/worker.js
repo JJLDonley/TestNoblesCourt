@@ -169,9 +169,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm?3f009389");
+let code = fast === false ? null : await get("ai-relaxed.wasm?4b9d485d");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?97c35d26"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?05c077bb"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();

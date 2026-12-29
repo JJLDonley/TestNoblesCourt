@@ -826,9 +826,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm?3f009389");
+let code = fast === false ? null : await get("ai-relaxed.wasm?4b9d485d");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?97c35d26"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?05c077bb"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();
@@ -976,7 +976,7 @@ async _ask({ net, stop, told, ...q }) {
 Brain.told = told || null;
 if (stop && stop()) return null;
 if (!Brain.worker) {
-Brain.worker = new Worker("static/worker.js?0c262228"); Brain.net = null;
+Brain.worker = new Worker("static/worker.js?e2b7831e"); Brain.net = null;
 Brain.worker.onmessage = ({ data }) => { if (data.is === "thinking") return void (Brain.told && Brain.told(data.visits)); if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
@@ -998,8 +998,8 @@ if (Brain.warmed.has(net)) return;
 Brain.warmed.add(net);
 try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
-const code = await (await get("ai-relaxed.wasm?3f009389")).arrayBuffer();
-if (!WebAssembly.validate(code)) await (await get("ai.wasm?97c35d26")).arrayBuffer();
+const code = await (await get("ai-relaxed.wasm?4b9d485d")).arrayBuffer();
+if (!WebAssembly.validate(code)) await (await get("ai.wasm?05c077bb")).arrayBuffer();
 const nets = await (await get("nets/nets.json?7dc2c26b")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
@@ -1292,7 +1292,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?71beab50" }[path]);
+const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?f4ffcb6d" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
@@ -1329,7 +1329,7 @@ box.value = now;
 return box;
 }
 const why = (note) => h("button", { type: "button", class: "why", "aria-label": note, "data-note": note }, "?");
-const botList = (now, choose) => App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === now), onclick: () => choose(b) }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, "Updated", h("time", {}, b.updated))));
+const botList = (now, choose) => App.bots.map((b, i) => h("button", { class: "bot", "aria-pressed": String(b === now), onclick: () => choose(b) }, h("span", { class: "level" }, i + 1), h("b", {}, b.name), h("small", { class: "muted" }, b.about), h("span", { class: "updated" }, b.tag[0], h("span", {}, b.tag[1]))));
 const openGames = () => { const open = Free.open().filter((g) => g.actions.length); return open.length ? h("div", { class: "left" }, open.slice(0, 5).map((g) => h("a", { class: "button", href: `/free/${g.id}`, "data-link": true }, `Go on against ${g.bot.name}, ${ago(g.created)}`))) : ""; };
 const effortRows = (key, usual) => [h("div", { class: "efforts" }, Object.keys(EFFORT).map((k) => h("div", { class: "label" }, h("span", { class: "with-why" }, h("label", { for: `f-${k}` }, EFFORT[k][3]), why(EFFORT[k][4])), effortBox(`f-${k}`, k, effort(key, usual)[k], (n) => store.set(`${key}-${k}`, n))))),
 Card.place(h("div", { class: "cardline" }), () => [Card.box("f-card"), h("label", { for: "f-card" }, "Use graphics card"), why(CARD_NOTE), h("small", { class: "muted", role: "status" }, Card.state)])];
