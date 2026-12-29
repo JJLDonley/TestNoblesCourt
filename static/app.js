@@ -1313,7 +1313,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?f4ffcb6d" }[path]);
+const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?abeffb33" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }
