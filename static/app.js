@@ -2,7 +2,7 @@
 const FIGURES = {
 squire: { f: ["M0,-8.3 L6.7,-5.7 C7,1.2 4.6,5.8 0,8.6 C-4.6,5.8 -7,1.2 -6.7,-5.7 Z"], k: ["M-6.6,2.2 L0,-2.6 L6.6,2.2"] },
 knight: { f: ["M-1.9,-8.4 L0.1,-6.2 C5,-6 7.2,-1.8 6.8,3.4 L6.3,7.2 L-4.6,7.2 C-4.4,4.2 -1.3,3.2 -0.3,0.4 C-1.9,1.5 -3.5,1.4 -4.6,2.9 L-6.9,2.4 L-7.6,-0.4 L-4.1,-4.7 Z"], c: ["M-3.3,-2.7 a1,1 0 1 0 2,0 a1,1 0 1 0 -2,0 Z"], k: ["M1.6,-3.8 C4,-2.4 4.4,0.8 3.6,3.6"] },
-herald: { f: ["M-0.8,-8.6 L0.8,-8.6 L0.8,8.6 L-0.8,8.6 Z", "M-6.6,-6.9 L6.6,-6.9 L6.6,-5.3 L-6.6,-5.3 Z", "M-5.7,-5.3 L5.7,-5.3 L5.7,5 L2.9,2.5 L0,5 L-2.9,2.5 L-5.7,5 Z"], c: ["M0,-4 L2.3,-1.4 L0,1.2 L-2.3,-1.4 Z"] },
+herald: { z: 0.86, f: ["M-0.8,-8.6 L0.8,-8.6 L0.8,8.6 L-0.8,8.6 Z", "M-6.6,-6.9 L6.6,-6.9 L6.6,-5.3 L-6.6,-5.3 Z", "M-5.7,-5.3 L5.7,-5.3 L5.7,5 L2.9,2.5 L0,5 L-2.9,2.5 L-5.7,5 Z"], c: ["M0,-4 L2.3,-1.4 L0,1.2 L-2.3,-1.4 Z"] },
 consort: { f: ["M-6.9,3.6 L-7.7,-3.4 L-3.9,-0.6 L0,-6.6 L3.9,-0.6 L7.7,-3.4 L6.9,3.6 Z", "M-6.8,4.6 L6.8,4.6 L6.5,7 L-6.5,7 Z", "M-1.2,-7.2 a1.2,1.2 0 1 0 2.4,0 a1.2,1.2 0 1 0 -2.4,0 Z"], c: ["M0,-1.8 L1.5,0.5 L0,2.6 L-1.5,0.5 Z"] },
 assassin: { f: ["M0,-8.6 C5.4,-6.8 7,-0.8 7,5.4 L3.6,7.2 L-3.6,7.2 L-7,5.4 C-7,-0.8 -5.4,-6.8 0,-8.6 Z"], c: ["M0,-4.8 C3.4,-3.6 4.4,0 3.4,2.8 C2.4,5 -2.4,5 -3.4,2.8 C-4.4,0 -3.4,-3.6 0,-4.8 Z"], r: ["M-2.8,-0.4 L-0.6,0.6 L-2.4,1.3 Z", "M2.8,-0.4 L0.6,0.6 L2.4,1.3 Z"] },
 wall: { f: ["M-7.2,7 L-7.2,-6.6 L-4.2,-6.6 L-4.2,-3.8 L-1.5,-3.8 L-1.5,-6.6 L1.5,-6.6 L1.5,-3.8 L4.2,-3.8 L4.2,-6.6 L7.2,-6.6 L7.2,7 Z"], k: ["M-7.2,-0.5 L7.2,-0.5 M-7.2,3.2 L7.2,3.2 M-3,-0.5 L-3,-3.8 M3,-0.5 L3,-3.8 M0,-0.5 L0,3.2 M-4.8,-0.5 L-4.8,3.2 M4.8,-0.5 L4.8,3.2 M-3,3.2 L-3,7 M3,3.2 L3,7"], kw: 0.75 },
@@ -16,9 +16,9 @@ const RANGE = { R3: 3, R4: 4, R5: 5, W3: 3, W4: 4, W5: 5, L: 2, O: 6 };
 const IS_DECREE = (k) => ["Wall", "Mill", "Blight", "Ferry"].includes(k);
 const THEMES = {
 figures: {
-title: "Nobles’ Court", emblem: true, pieces: FIGURES,
+title: "Nobles’ Court", emblem: true, pieces: FIGURES, blue: true,
 names: { R3: "Red Squire", R4: "Red Knight", R5: "Red Herald",
-W3: "White Squire", W4: "White Knight", W5: "White Herald",
+W3: "Blue Squire", W4: "Blue Knight", W5: "Blue Herald",
 L: "Consort", O: "Assassin", Wall: "Wall", Mill: "Mill", Blight: "Blight", Ferry: "Ferry" },
 short: { R3: "Squire", R4: "Knight", R5: "Herald", W3: "Squire", W4: "Knight", W5: "Herald",
 L: "Consort", O: "Assassin", Wall: "Wall", Mill: "Mill", Blight: "Blight", Ferry: "Ferry" },
@@ -177,8 +177,9 @@ return e;
 }
 const col = (name, owner) => `var(--${name}${owner})`;
 function drawGlyph(g, kind, owner, r) {
-const house = HOUSE[kind], disc = col("disc", owner), fill = col(house === "white" && !owner ? "ink" : house, owner);
-const d = theme.pieces[theme.icon[kind]], s = el("g", { transform: `scale(${r / 10})` }, g);
+const plain = theme.blue, house = plain && kind === "L" ? "ink" : HOUSE[kind], disc = col("disc", owner);
+const fill = plain && house !== "ink" ? `var(--${house === "white" ? "blue" : "red"}0)` : col(house === "white" || (plain && owner) ? (owner ? "white" : "ink") : house, owner);
+const d = theme.pieces[theme.icon[kind]], s = el("g", { transform: `scale(${r / 10 * (d.z || 1)})` }, g);
 const at = (q) => (q.d ? { d: q.d, transform: `translate(${(q.at || [0, 0]).join(",")}) rotate(${q.rot})` } : { d: q });
 if (theme.ring && !IS_DECREE(kind)) el("circle", { r: 8.6, fill: "none", stroke: fill, "stroke-width": 0.55 }, s);
 for (const q of d.f) el("path", { ...at(q), fill }, s);
@@ -459,7 +460,7 @@ if (!reached) return Math.abs(x - t.x) + Math.abs(y - t.y) <= RANGE[k] ? { text:
 if (isHall(x, y)) return { text: "Pieces can't move into a Hall." };
 if (there && !takes(there)) return { text: there.owner === t.owner || IS_DECREE(there.kind) ? "That place is taken." : `It can't capture the ${name(there)}. ${CIRCLE.includes(k) ? `It captures ${theme.names[foeOf(k)]}s.` : ""}` };
 const L = land(x, y);
-if (CIRCLE.includes(k) && ((L === "red" && k[0] === "W") || (L === "white" && k[0] === "R"))) return { text: `${k[0] === "R" ? "Red" : "White"} pieces can't stop in the ${L} lands.` };
+if (CIRCLE.includes(k) && ((L === "red" && k[0] === "W") || (L === "white" && k[0] === "R"))) return { text: `${k[0] === "R" ? "Red" : theme.blue ? "Blue" : "White"} pieces can't stop in the ${L === "white" && theme.blue ? "blue" : L} lands.` };
 const rest = P.tiles.filter((q) => q !== t && q !== there), feud = (a, b) => CIRCLE.includes(a.kind) && b.kind === foeOf(a.kind), me = { ...t, x, y };
 const facing = inSight(rest, x, y).find((q) => q && feud(me, q));
 if (facing) return { text: `It would face the ${name(facing)} in feud.`, pieces: [facing] };
@@ -483,24 +484,33 @@ let c = a.slice(0, 7);
 for (let t = 0.1; contrast(c, b) < want && t <= 1; t += 0.1) c = mix(a, to, t);
 return c;
 }
+function blueOf(red) {
+const [r, g, b] = [1, 3, 5].map((i) => parseInt(red.slice(i, i + 2), 16) / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+const l = Math.min(0.6, (hi + lo) / 2 + 0.09), s = Math.min(0.5, hi === lo ? 0 : (hi - lo) / (1 - Math.abs(hi + lo - 1))) * 0.68, h = 214;
+const q = s * Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - q * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+return `#${f(0)}${f(8)}${f(4)}`;
+}
 function skinVars(s) {
 const c = s.colors, dark = lum(c.board) < 0.12, neon = s.board.style === "neon";
 const host = c.white_stone.slice(0, 7), guest = c.black_stone.slice(0, 7);
 const red = c.land_red || mix(c.board, neon ? c.danger || "#ff3d6e" : "#c23a28", neon ? 0.3 : dark ? 0.42 : 0.58);
 const white = c.land_white || mix(c.board, neon ? c.board_line : "#fffaf0", neon ? 0.16 : s.board.style === "wood" ? 0.66 : dark ? 0.24 : 0.62);
+const blue = typeof theme !== "undefined" && theme.blue;
+const deep = blue ? `#${[1, 3, 5].map((i) => Math.round(parseInt(red.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, "0")).join("")}` : red;
+const sea = blue ? c.land_blue || blueOf(deep) : white;
 const on = (land) => (neon ? c.board_line : mix(land, lum(land) > 0.2 ? "#1c1208" : "#ffffff", 0.5));
 const rim = (edge) => (contrast(edge, c.surface) < 2.4 ? mix(edge, lum(c.surface) < 0.18 ? "#ffffff" : "#000000", 0.42) : edge);
 const mark = readable(c.candidate_best, c.board, 2.4);
 return {
 bg: c.background, surface: c.surface, alt: c.surface_alt, border: c.border, text: c.text,
 muted: readable(c.text_muted, c.surface, 4.5), accent: c.accent, "accent-text": c.accent_text, hover: c.hover, danger: readable(c.danger, c.surface, 4.5),
-board: c.board, line: c.board_line, "line-w": s.board.line, "land-red": red, "land-white": white,
-"line-red": c.line_red || on(red), "line-white": c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
+board: c.board, line: c.board_line, "line-w": s.board.line, "land-red": deep, "land-white": sea,
+"line-red": blue ? on(deep) : c.line_red || on(red), "line-white": blue ? on(sea) : c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
 rim0: rim(c.white_stone_edge), rim1: rim(c.black_stone_edge), lift: s.dark ? "0 2px 10px rgba(0, 0, 0, .28)" : "0 1px 2px rgba(60, 40, 15, .06), 0 5px 16px rgba(60, 40, 15, .06)",
 hall: c.hall || mix(c.board, c.board_line, neon ? 0.25 : 0.3), tint: s.board.tint,
 disc0: host, disc1: guest, edge0: c.white_stone_edge, edge1: contrast(c.black_stone_edge, c.board) < 1.6 ? mix(c.black_stone_edge, "#ffffff", 0.45) : c.black_stone_edge,
-ink0: readable(guest, host, 7), ink1: mix(guest, "#f8f4ea", 0.84), red0: c.piece_red || "#bf2d24", red1: c.piece_red_dark || readable("#e2493c", guest, 3.6),
-white0: "#ffffff", white1: host, stuck0: mix(host, "#8a857a", 0.42), stuck1: mix(guest, "#a8a398", 0.5),
+ink0: readable(guest, host, 7), ink1: mix(guest, "#f8f4ea", 0.84), red0: blue ? mix(c.piece_red || "#bf2d24", "#000000", 0.2) : c.piece_red || "#bf2d24", red1: c.piece_red_dark || readable("#e2493c", guest, 3.6),
+white0: "#ffffff", white1: host, blue0: c.piece_blue || "#17407f", blue1: c.piece_blue_dark || readable("#8db9ff", guest, 3.6), stuck0: mix(host, "#8a857a", 0.42), stuck1: mix(guest, "#a8a398", 0.5),
 mark, "mark-text": lum(mark) > 0.35 ? "#000000" : "#ffffff", last: c.last_move, shadow: s.stones.shadow,
 wr0: c.winrate_white, wr1: c.winrate_black, best: readable(c.candidate_best, c.surface, 4.5), bad: readable(c.candidate_bad, c.surface, 4.5),
 good: readable(c.candidate_good, c.surface, 4.5), graph: readable(c.graph_line, c.surface, 3),
@@ -816,7 +826,7 @@ const caught = !IS_DECREE(t.kind) && P.tiles.some((o) => o.kind === "O" && o.own
 this.tell(theme.names[t.kind], (caught ? `Trapped by the ${theme.names.O}. ` : t.stuck ? "Has no move right now. " : "") + aboutPiece(t.kind));
 } else if (p) {
 const L = land(...p), pieces = "pieces";
-this.tell(pointName(p), p[0] === 0 && p[1] === 0 ? `The centre. A ${W("crown")} goes around it without touching it.` : { hall: "An open Hall. Either player may bring in a piece of any colour here.", wild: "Any piece may stop here.", red: `White ${pieces} cannot stop here.`, white: `Red ${pieces} cannot stop here.` }[L]);
+this.tell(pointName(p), p[0] === 0 && p[1] === 0 ? `The centre. A ${W("crown")} goes around it without touching it.` : { hall: "An open Hall. Either player may bring in a piece of any colour here.", wild: "Any piece may stop here.", red: `Blue ${pieces} cannot stop here.`, white: `Red ${pieces} cannot stop here.` }[L]);
 } else fill(this.info, this.open || this.G.ended ? null : h("span", { class: "muted" }, "Point at a piece to see what it does."));
 }
 }
@@ -1102,15 +1112,15 @@ const N = theme.names, s = theme.short, many = "pieces";
 const H1 = W("alliance"), Hs = W("alliances"), PL = W("summon"), an = (w) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`, pics = {};
 const pic = (key, before, after) => { const box = h("div", { class: "pictures" }); (pics[key] = pics[key] || []).push([box, before, after]); return box; };
 const wheelRule = (r, w) => h("ul", {}, [r, w].map((k) => h("li", {}, h("b", {}, N[k]), `: ${H1} with ${alliesOf(k).map((q) => N[q]).join(" and ")}. ${W("feud")[0].toUpperCase() + W("feud").slice(1)} with ${N[foeOf(k)]}.`)));
-const basic = (r, w, n, first, ...pictures) => [r, s[r], [r, w], [["Movement", `${n} steps`], ["You have", `${3} red and 3 white`], ["Comes in", "at an open Hall, as your turn"]], [first, wheelRule(r, w)], pictures];
+const basic = (r, w, n, first, ...pictures) => [r, s[r], [r, w], [["Movement", `${n} steps`], ["You have", `${3} red and 3 blue`], ["Comes in", "at an open Hall, as your turn"]], [first, wheelRule(r, w)], pictures];
 const decree = [["You bring", "up to 2"], ["Comes in", `as a bonus, after a new ${H1}`], ["Movement", "none"]], special = (n) => [["Movement", `${n} steps`], ["You have", "1"], ["Comes in", `at an open Hall, only as a bonus after a new ${H1}`]];
 const list = (...items) => h("ul", {}, items.map((x) => h("li", {}, x)));
 const parts = [
-basic("R3", "W3", 3, `Squires are slow, so summon them close to where you need them.`, pic("R3", `Where a ${N.R3} can go. It can't stop in the white lands.`)),
+basic("R3", "W3", 3, `Squires are slow, so summon them close to where you need them.`, pic("R3", `Where a ${N.R3} can go. It can't stop in the blue lands.`)),
 basic("R4", "W4", 4, `Knights are quick enough to threaten pieces from a distance. To capture a feuding enemy, land on it. Captured pieces are out for good. Squires and Heralds capture the same way.`, pic("R4", `The red circle marks ${an(`enemy ${N.W4}`)} it can capture.`)),
 basic("R5", "W5", 5, `Heralds cover the most ground, which makes them great for closing ${an(W("crown"))}. Your opponent knows that too, so watch out for them.`, pic("R5", `One ${N.R5} with both of its partners: two ${Hs}.`)),
-["L", N.L, ["L"], special(2), [`The ${N.L} is allied with every ${s.R3}, ${s.R4} and ${s.R5}, red or white.`,
-list(`That includes your opponent's pieces, so be careful where you put it. They get those ${Hs}, not you.`, `The two ${N.L}s don't form ${an(H1)} with each other.`, "It can stop in the red and the white lands.",
+["L", N.L, ["L"], special(2), [`The ${N.L} is allied with every ${s.R3}, ${s.R4} and ${s.R5}, red or blue.`,
+list(`That includes your opponent's pieces, so be careful where you put it. They get those ${Hs}, not you.`, `The two ${N.L}s don't form ${an(H1)} with each other.`, "It can stop in the red and the blue lands.",
 `The only piece it can capture is an ${W("wild")} enemy ${N.O}, and that's also the only piece that can capture it.`, `As long as it's in the field, your ${N.O} is ${W("wild")}.`)], [pic("L", `The Host's ${N.L} helps both players here: Host gets one ${H1} and Guest gets two.`)]],
 ["O", N.O, ["O"], special(6), [`The ${N.O} forms no ${Hs}. It traps enemy ${many} instead.`,
 list(`Enemy ${many} on the 8 intersections around it can't move, but their ${Hs} still count.`, "It can't trap a piece in a Hall, and it doesn't trap anything while it's in a Hall itself.", `A ${N.Mill} or a ${N.Ferry} can still move a trapped piece.`,
@@ -1169,7 +1179,7 @@ h("div", { class: "two" }, h("div", {}, h("h2", {}, "A turn"), h("ol", {}, li(`M
 li(`Your pieces form an ${W("alliance")} when they connect with allied pieces in their line of sight: on the same line, with nothing in between. The wheel shows who is allied with whom.`), li(`Move a piece into a new ${W("alliance")} and you get a bonus: issue a Decree, or summon your ${theme.names.L} or ${theme.names.O}. If you have nothing waiting in a Hall, you can summon a Squire, Knight or Herald instead.`),
 li(`Pieces across from each other on the wheel are in a ${W("feud")}. Enemies in a ${W("feud")} can capture each other. Feuding pieces can never be in line of sight of each other, even if both are yours. There has to be something between them.`)),
 h("h2", {}, "Going first is a huge advantage"), h("p", {}, "Guest moves first, so Guest starts with three Decrees and Host with four."),
-h("h2", {}, "The board"), h("ul", {}, li("Red pieces can't stop in the white lands, and white pieces can't stop in the red lands."), li("There are four Halls, and both players share them. Use any that's open. Once a piece leaves, it can't go back into a Hall. Halls also block line of sight."), li("Guest picks which piece both players start with, and moves first.")),
+h("h2", {}, "The board"), h("ul", {}, li("Red pieces can't stop in the blue lands, and blue pieces can't stop in the red lands."), li("There are four Halls, and both players share them. Use any that's open. Once a piece leaves, it can't go back into a Hall. Halls also block line of sight."), li("Guest picks which piece both players start with, and moves first.")),
 h("h2", {}, "If nobody closes a Crown"), h("p", {}, `The game also ends when someone summons the last of their Squires, Knights and Heralds. Whoever has more ${W("alliances")} crossing the Royal Roads, the two lines through the centre, wins.`)), h("div", {}, wheel, h("p", { class: "muted key" }, `The wheel. Thick lines: ${W("alliance")}. Thin red lines: ${W("feud")}.`))),
 ...pieceSections().flat(3),
 h("p", { class: "muted" }, "Nobles’ Court uses the rules of Skud Pai Sho. You can find the original game at skudpaisho.com."));
@@ -1213,7 +1223,7 @@ h("div", { class: "row" }, start(), h("button", { onclick: () => how.scrollIntoV
 h("p", { class: "muted" }, "Against a bot, in your browser. No account needed.")),
 this.show = h("div", { class: "show" })),
 h("section", { class: "words" }, h("h2", { class: "group" }, "What is Nobles’ Court?"),
-h("p", {}, `A strategy game with no dice and no hidden pieces. Two rulers face each other, each with a court of the same ranks: Squires, Knights and Heralds in red and white, one ${N.L} and one ${N.O}. You can capture, but you win by building.`),
+h("p", {}, `A strategy game with no dice and no hidden pieces. Two rulers face each other, each with a court of the same ranks: Squires, Knights and Heralds in red and blue, one ${N.L} and one ${N.O}. You can capture, but you win by building.`),
 h("p", {}, "This is a test version. You play against bots, and after a game the strongest one can show you where it turned. The rules are those of Skud Pai Sho. You can find the original game at skudpaisho.com.")),
 how,
 h("section", {}, h("h2", { class: "group" }, "What to expect"), h("dl", { class: "facts-list" },
@@ -1389,8 +1399,8 @@ h("h3", {}, "Intersections"), h("p", {}, "A letter from A to Q and a number from
 h("h3", {}, "Pieces"), h("div", { class: "codes" }, KINDS.map(code)),
 h("h3", {}, "Turns"), h("p", {}, "Every turn starts with a semicolon and the player: ", c("G"), " for Guest, ", c("H"), " for Host."),
 table(["Written", "Meaning"], [
-[c(";G[WK]"), "The first turn: the piece both players start with, here a White Knight."],
-[c("WH@A9"), "Summon a White Herald at the Hall at A9."],
+[c(";G[WK]"), "The first turn: the piece both players start with, here a Blue Knight."],
+[c("WH@A9"), "Summon a Blue Herald at the Hall at A9."],
 [c("I1-H3"), "Move the piece at I1 to H3."],
 [c("I17xH16"), "Move it there and capture what stands on H16."],
 [c("+"), "The bonus, in the same turn. A bonus that wasn't used is left out."],
