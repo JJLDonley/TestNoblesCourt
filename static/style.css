@@ -198,6 +198,7 @@ tr + tr { border-top: 1px solid var(--border); }
 .grid .mid { stroke: var(--hall-line); fill: none; stroke-width: calc(var(--line-w) * 1.9); }
 .on-red line { stroke: var(--line-red); }
 .on-white line { stroke: var(--line-white); }
+.grid.sharp line, .grid.sharp .mid { stroke-width: 1px; vector-effect: non-scaling-stroke; shape-rendering: crispEdges; stroke-linecap: butt; }
 .art { display: none; }
 [data-art=on] .art { display: inline; }
 [data-art=on] :is(.face, .land-red, .land-white, .rim, .tint, .texture) { display: none !important; }

@@ -240,14 +240,15 @@ const lands = { red: [[[0, 0], [7, 0], [0, 7]], [[0, 0], [-7, 0], [0, -7]]], whi
 poly(lands.red[0], "land-red"); poly(lands.red[1], "land-red");
 poly(lands.white[0], "land-white"); poly(lands.white[1], "land-white");
 if (theme.emblem) drawEmblem(g, CELL * 0.72);
-const grid = el("g", { class: "grid" }, g);
+const sharp = theme.blue ? " sharp" : "";
+const grid = el("g", { class: "grid" + sharp }, g);
 for (let i = -8; i <= 8; i++) {
 if (!i) continue;
 const m = Math.floor(Math.sqrt(80 - i * i));
 el("line", { x1: px(-m), y1: py(i), x2: px(m), y2: py(i) }, grid);
 el("line", { x1: px(i), y1: py(-m), x2: px(i), y2: py(m) }, grid);
 }
-for (const [name, both] of Object.entries(lands)) {
+if (!sharp) for (const [name, both] of Object.entries(lands)) {
 const over = el("g", { class: `grid on-${name}` }, g);
 for (const [, [ax], [, by]] of both.map(([o, a, b]) => [o, a, b])) for (let i = 1; i < 7; i++) {
 const sx = Math.sign(ax), sy = Math.sign(by);
@@ -255,7 +256,7 @@ el("line", { x1: px(0), y1: py(sy * i), x2: px(sx * (7 - i)), y2: py(sy * i) }, 
 el("line", { x1: px(sx * i), y1: py(0), x2: px(sx * i), y2: py(sy * (7 - i)) }, over);
 }
 }
-el("path", { class: "mid", d: `M${px(-8)},${C} H${px(8)} M${C},${py(8)} V${py(-8)}` }, el("g", { class: "grid" }, g));
+el("path", { class: "mid", d: `M${px(-8)},${C} H${px(8)} M${C},${py(8)} V${py(-8)}` }, el("g", { class: "grid" + sharp }, g));
 for (const [x, y] of [[0, 8], [8, 0], [0, -8], [-8, 0]]) { el("circle", { cx: px(x), cy: py(y), r: CELL * 0.47, class: "hall" }, g);
 const q = CELL * 0.35;
 for (const s of [1, -1]) {
@@ -501,7 +502,7 @@ const sea = blue ? c.land_blue || blueOf(deep) : white;
 const on = (land) => (neon ? c.board_line : mix(land, lum(land) > 0.2 ? "#1c1208" : "#ffffff", 0.5));
 const rim = (edge) => (contrast(edge, c.surface) < 2.4 ? mix(edge, lum(c.surface) < 0.18 ? "#ffffff" : "#000000", 0.42) : edge);
 const mark = readable(c.candidate_best, c.board, 2.4);
-const ink = blue && lum(c.board) > 0.2 ? "#000000" : c.board_line;
+const ink = blue ? (lum(c.board) > 0.2 ? "#000000" : "#ffffff") : c.board_line;
 return {
 bg: c.background, surface: c.surface, alt: c.surface_alt, border: c.border, text: c.text,
 muted: readable(c.text_muted, c.surface, 4.5), accent: c.accent, "accent-text": c.accent_text, hover: c.hover, danger: readable(c.danger, c.surface, 4.5),
