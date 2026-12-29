@@ -505,7 +505,7 @@ return {
 bg: c.background, surface: c.surface, alt: c.surface_alt, border: c.border, text: c.text,
 muted: readable(c.text_muted, c.surface, 4.5), accent: c.accent, "accent-text": c.accent_text, hover: c.hover, danger: readable(c.danger, c.surface, 4.5),
 board: c.board, line: c.board_line, "line-w": s.board.line, "land-red": deep, "land-white": sea,
-"line-red": blue ? on(deep) : c.line_red || on(red), "line-white": blue ? on(sea) : c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
+"line-red": blue ? c.board_line : c.line_red || on(red), "line-white": blue ? c.board_line : c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
 rim0: rim(c.white_stone_edge), rim1: rim(c.black_stone_edge), lift: s.dark ? "0 2px 10px rgba(0, 0, 0, .28)" : "0 1px 2px rgba(60, 40, 15, .06), 0 5px 16px rgba(60, 40, 15, .06)",
 hall: c.hall || mix(c.board, c.board_line, neon ? 0.25 : 0.3), tint: s.board.tint,
 disc0: host, disc1: guest, edge0: c.white_stone_edge, edge1: contrast(c.black_stone_edge, c.board) < 1.6 ? mix(c.black_stone_edge, "#ffffff", 0.45) : c.black_stone_edge,
