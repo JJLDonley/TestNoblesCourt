@@ -242,7 +242,7 @@ const lands = { red: [[[0, 0], [7, 0], [0, 7]], [[0, 0], [-7, 0], [0, -7]]], whi
 poly(lands.red[0], "land-red"); poly(lands.red[1], "land-red");
 poly(lands.white[0], "land-white"); poly(lands.white[1], "land-white");
 if (theme.emblem) drawEmblem(g, CELL * 0.72);
-const sharp = theme.blue ? " sharp" : "";
+const sharp = "";
 const grid = el("g", { class: "grid" + sharp }, g);
 for (let i = -8; i <= 8; i++) {
 if (!i) continue;
@@ -499,17 +499,15 @@ const host = c.white_stone.slice(0, 7), guest = c.black_stone.slice(0, 7);
 const red = c.land_red || mix(c.board, neon ? c.danger || "#ff3d6e" : "#c23a28", neon ? 0.3 : dark ? 0.42 : 0.58);
 const white = c.land_white || mix(c.board, neon ? c.board_line : "#fffaf0", neon ? 0.16 : s.board.style === "wood" ? 0.66 : dark ? 0.24 : 0.62);
 const blue = typeof theme !== "undefined" && theme.blue;
-const deep = blue ? `#${[1, 3, 5].map((i) => Math.round(parseInt(red.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, "0")).join("")}` : red;
-const sea = blue ? c.land_blue || blueOf(deep) : white;
+const sea = blue ? c.land_blue || blueOf(red) : white;
 const on = (land) => (neon ? c.board_line : mix(land, lum(land) > 0.2 ? "#1c1208" : "#ffffff", 0.5));
 const rim = (edge) => (contrast(edge, c.surface) < 2.4 ? mix(edge, lum(c.surface) < 0.18 ? "#ffffff" : "#000000", 0.42) : edge);
 const mark = readable(c.candidate_best, c.board, 2.4);
-const ink = c.board_line;
 return {
 bg: c.background, surface: c.surface, alt: c.surface_alt, border: c.border, text: c.text,
 muted: readable(c.text_muted, c.surface, 4.5), accent: c.accent, "accent-text": c.accent_text, hover: c.hover, danger: readable(c.danger, c.surface, 4.5),
-board: c.board, line: ink, "line-w": s.board.line, "land-red": deep, "land-white": sea,
-"line-red": blue ? ink : c.line_red || on(red), "line-white": blue ? ink : c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
+board: c.board, line: c.board_line, "line-w": s.board.line, "land-red": red, "land-white": sea,
+"line-red": c.line_red || on(red), "line-white": c.line_white || on(white), "hall-line": c.hall_line || c.board_line,
 rim0: rim(c.white_stone_edge), rim1: rim(c.black_stone_edge), lift: s.dark ? "0 2px 10px rgba(0, 0, 0, .28)" : "0 1px 2px rgba(60, 40, 15, .06), 0 5px 16px rgba(60, 40, 15, .06)",
 hall: c.hall || mix(c.board, c.board_line, neon ? 0.25 : 0.3), tint: s.board.tint,
 disc0: host, disc1: guest, edge0: c.white_stone_edge, edge1: contrast(c.black_stone_edge, c.board) < 1.6 ? mix(c.black_stone_edge, "#ffffff", 0.45) : c.black_stone_edge,
