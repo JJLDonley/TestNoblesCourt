@@ -838,9 +838,9 @@ const AI_ERRORS = { "-1": "too short", "-2": "not a network", "-3": "made for an
 class Engine {
 static async open(base, fast) {
 const get = async (f) => { const r = await fetch(base + f); if (!r.ok) throw new Error(`could not load ${f}`); return r.arrayBuffer(); };
-let code = fast === false ? null : await get("ai-relaxed.wasm?4b9d485d");
+let code = fast === false ? null : await get("ai-relaxed.wasm?b7348bf2");
 const relaxed = !!code && WebAssembly.validate(code);
-if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?05c077bb"); }
+if (!relaxed) { if (fast) throw new Error("this browser cannot run the fast build"); code = await get("ai.wasm?8aac65a3"); }
 const { exp, log, pow, cos, tanh } = Math;
 const { instance } = await WebAssembly.instantiate(code, { env: { exp, log, pow, cos, tanh } });
 const e = new Engine();
@@ -988,14 +988,14 @@ async _ask({ net, stop, told, ...q }) {
 Brain.told = told || null;
 if (stop && stop()) return null;
 if (!Brain.worker) {
-Brain.worker = new Worker("static/worker.js?e2b7831e"); Brain.net = null;
+Brain.worker = new Worker("static/worker.js?7ecb3f1c"); Brain.net = null;
 Brain.worker.onmessage = ({ data }) => { if (data.is === "thinking") return void (Brain.told && Brain.told(data.visits)); if (Brain.waiting && ["ready", "done", "error"].includes(data.is)) { const w = Brain.waiting; Brain.waiting = null; if (data.is === "error") w[1](new Error(data.text)); else w[0](data); } };
 Brain.worker.onerror = () => { if (Brain.waiting) { Brain.waiting[1](new Error("the AI could not be loaded")); Brain.waiting = null; } Brain.worker = null; };
 }
 const say = (m) => new Promise((ok, no) => { Brain.waiting = [ok, no]; Brain.worker.postMessage(m); });
 if (Brain.net !== net) {
 Brain.net = null;
-const nets = await (await fetch("static/ai/nets/nets.json?7dc2c26b")).json();
+const nets = await (await fetch("static/ai/nets/nets.json?46113f07")).json();
 if (!nets[net]) throw new Error("the network of this bot is missing");
 await say({ do: "load", net: nets[net].file }); Brain.net = net;
 }
@@ -1010,9 +1010,9 @@ if (Brain.warmed.has(net)) return;
 Brain.warmed.add(net);
 try {
 const get = async (f) => { const r = await fetch("static/ai/" + f, { priority: "low" }); if (!r.ok) throw new Error(f); return r; };
-const code = await (await get("ai-relaxed.wasm?4b9d485d")).arrayBuffer();
-if (!WebAssembly.validate(code)) await (await get("ai.wasm?05c077bb")).arrayBuffer();
-const nets = await (await get("nets/nets.json?7dc2c26b")).json();
+const code = await (await get("ai-relaxed.wasm?b7348bf2")).arrayBuffer();
+if (!WebAssembly.validate(code)) await (await get("ai.wasm?8aac65a3")).arrayBuffer();
+const nets = await (await get("nets/nets.json?46113f07")).json();
 if (nets[net]) await (await get("nets/" + nets[net].file)).arrayBuffer();
 } catch (e) { Brain.warmed.delete(net); }
 },
@@ -1313,7 +1313,7 @@ document.getElementById("toasts").append(t);
 setTimeout(() => t.remove(), 5000);
 }
 async function http(path) {
-const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?abeffb33" }[path]);
+const r = await fetch({ "examples": "data/examples.json?c550d94b", "site": "data/site.json?cffbeb84" }[path]);
 if (!r.ok) throw new Error("This part of the page could not be loaded");
 return r.json();
 }

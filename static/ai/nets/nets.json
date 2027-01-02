@@ -1,20 +1,32 @@
 {
  "n1": {
-  "file": "n1.bin?4a482eb6"
+  "file": "n1.bin?4fc8f9b1"
  },
  "n2": {
-  "file": "n2.bin?f08b753d"
+  "file": "n2.bin?20cf6050"
  },
  "n3": {
-  "file": "n3.bin?4ada0ee7"
+  "file": "n3.bin?05b3b70e"
  },
  "n4": {
-  "file": "n4.bin?1ff1271b"
+  "file": "n4.bin?8ee026ae"
  },
  "n5": {
-  "file": "n5.bin?6bcc1199"
+  "file": "n5.bin?c0681990"
+ },
+ "n6": {
+  "file": "n6.bin?c2285b47"
+ },
+ "n7": {
+  "file": "n7.bin?8067d1d5"
+ },
+ "n8": {
+  "file": "n8.bin?39a108ae"
+ },
+ "n9": {
+  "file": "n9.bin?70ea45af"
  },
  "champion": {
-  "file": "n5.bin?6bcc1199"
+  "file": "n9.bin?70ea45af"
  }
 }
